@@ -51,7 +51,7 @@ export function ManageLeague() {
   const { data: league, isError: leagueFailed, refetch: refetchLeague } = useLeague(leagueId!);
 
   useEffect(() => {
-    document.title = "Manage league — League Caddie";
+    document.title = "Manage League — League Caddie";
   }, []);
   const { data: members, isLoading, error: membersError, refetch: refetchMembers } = useLeagueMembers(leagueId!);
 
@@ -230,7 +230,7 @@ export function ManageLeague() {
       )}
 
       <div className="space-y-1">
-        <h1 className={PAGE_TITLE}>Manage league</h1>
+        <h1 className={PAGE_TITLE}>Manage League</h1>
         <p className="text-sm text-gray-600 break-words">{league?.name}</p>
         {isManager && !locked && (
           <nav aria-label="Sections on this page" className="flex flex-wrap justify-between gap-x-2 sm:justify-start sm:gap-x-5">

@@ -66,7 +66,7 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
 
   // Darkest green is the current user's pick, red is no pick.
   function barColor(b: Bar): string {
-    if (b.label === "No pick") return "bg-red-400";
+    if (b.label === "No pick") return "bg-red-500";
     if (myGolferName && b.fullName === myGolferName) return "bg-green-900";
     return "bg-green-600";
   }

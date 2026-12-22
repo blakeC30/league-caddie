@@ -30,7 +30,7 @@ import { currentRound, entryName, fmtStp, fmtTeeDay, fmtTeeTime, gapLine, leader
 import { useMyPlayoffPicks, useMyPlayoffPod, usePlayoffMatch } from "../hooks/usePlayoff";
 import { TournamentDetailSkeleton, SkeletonBlock } from "../components/Skeleton";
 import { fmtTournamentName, formatPoints } from "../utils";
-import { CARD, FOCUS, FOCUS_INSET, PAGE_TITLE, SECTION_TITLE, STATUS, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { CARD, FOCUS, FOCUS_INSET, PAGE_TITLE, ROW_MINE, SECTION_TITLE, STATUS, TABLE_HEAD, TEXT_LINK } from "../styles";
 import type { LeaderboardEntry, HoleResult, HoleScore, RoundSummary } from "../api/endpoints";
 
 // ---------------------------------------------------------------------------
@@ -299,6 +299,13 @@ export function TournamentDetail() {
   const pod = podNow?.is_playoff_week && podNow.tournament_id === tournamentId ? podNow : undefined;
   const match = pod && matchNow;
 
+  // A late pick needs a golfer with a tee time still to come who hasn't been used. Playoff weeks use rankings.
+  const mayPickLate = leaderboard?.tournament_status === "in_progress" && !!myPicks && !myPick && !!thisTournament
+    && !thisTournament.is_playoff_round && !!podNow && !podNow.is_playoff_week && !podNow.playoff_scoring_pending;
+  const { data: lateField } = useTournamentField(mayPickLate ? tournamentId : undefined);
+  const canPickLate = mayPickLate && !!lateField?.some((g) =>
+    g.tee_time && new Date(g.tee_time) > new Date() && !myPicks.some((p) => p.golfer_id === g.id));
+
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
     return <PlanRequired leagueId={leagueId!} />;
@@ -413,7 +420,7 @@ export function TournamentDetail() {
                         const names = [{ id: g.pga_tour_id, name: g.name }];
                         if (g.partner_name && g.partner_pga_tour_id) names.push({ id: g.partner_pga_tour_id, name: g.partner_name });
                         return (
-                          <div key={g.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 text-sm ${isMyPick ? "bg-stone-100 font-bold text-gray-900" : "text-gray-900"}`}>
+                          <div key={g.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1 text-sm text-gray-900 ${isMyPick ? `${ROW_MINE} font-bold` : ""}`}>
                             {names.map((n) => (
                               <span key={n.id} className="flex items-center gap-2">
                                 <GolferAvatar pgaTourId={n.id} name={n.name} className="size-10" />
@@ -569,7 +576,7 @@ export function TournamentDetail() {
     3 /* Pos, Golfer, Score */ + (isLive ? 2 /* Thru, Today */ : 1 /* Earnings */) + 4 /* R1-R4 */ + playoffRoundNums.length;
 
   /** Your golfer, or several in a playoff week, or the leader when you have none. */
-  function boardHalf(): { tone: "golfer" | "leader"; photo?: ReactNode; says: ReactNode } | null {
+  function boardHalf(): { tone: "act" | "golfer" | "leader"; photo?: ReactNode; says: ReactNode } | null {
     const all = leaderboard!.entries;
     const [mine] = myEntries;
 
@@ -628,6 +635,18 @@ export function TournamentDetail() {
       };
     }
 
+    if (canPickLate) {
+      return {
+        tone: "act",
+        says: (
+          <Says title="You have no pick yet">
+            <p>You can still pick anyone who hasn’t teed off.</p>
+            <Link to={`/leagues/${leagueId}/pick`} className={`${STATUS.act.button} mt-5`}>Choose a golfer</Link>
+          </Says>
+        ),
+      };
+    }
+
     const order = leaders(all);
     if (!order) return null;
     const [first, second] = order;
@@ -641,12 +660,13 @@ export function TournamentDetail() {
       ? "Your golfers will show here once they’re assigned."
       : "You didn’t rank any golfers.";
     const gap = second ? second.total_score_to_par! - first.total_score_to_par! : 0;
+    const tied = order.filter((e) => e.total_score_to_par === first.total_score_to_par).length - 1;
     return {
       tone: "leader",
       photo: !first.partner_name && <GolferAvatar pgaTourId={first.golfer_pga_tour_id} name={first.golfer_name} className={PHOTO} />,
       says: (
         <Says label={`${isCompleted ? "Winner" : "Leader"}, ${entryName(first)}`} title={fmtStp(first.total_score_to_par)}>
-          {second && <p>{gap > 0 ? gapLine(first, all) : isCompleted ? "Won in a playoff" : `Tied with ${entryName(second)}`}</p>}
+          {second && <p>{gap > 0 ? gapLine(first, all) : isCompleted ? "Won in a playoff" : `Tied with ${tied === 1 ? entryName(second) : `${tied} others`}`}</p>}
           <p>{noPick}</p>
         </Says>
       ),
@@ -743,8 +763,10 @@ export function TournamentDetail() {
                   if (isTeamEvent && entry.partner_name) {
                     golferNames.push({ id: entry.partner_golfer_id ?? "", pgaTourId: entry.partner_golfer_pga_tour_id ?? "", name: entry.partner_name });
                   }
-                  // In a team event mark the partner you picked; playoff picks cover the whole team.
-                  const isMine = (golferId: string) => isMyPick && (myPickedGolferId === null || golferNames.length === 1 || golferId === myPickedGolferId);
+                  // In a team event only the partner you picked gets the star.
+                  const isMine = (g: (typeof golferNames)[number]) =>
+                    isMyPick && (golferNames.length === 1 || g.id === myPickedGolferId || playoffGolferIds.has(g.pgaTourId));
+                  const star = <span aria-hidden="true" className="text-xs text-green-600">{isTeamEvent ? "★\u00a0" : "\u00a0★"}</span>;
                   // A button when there is a scorecard to open. Its click bubbles up to the row, which does the opening.
                   const GolferCell = canExpand ? "button" : "div";
                   const showCutLine = !entry.made_cut && (prevEntry === null || prevEntry.made_cut);
@@ -759,7 +781,7 @@ export function TournamentDetail() {
                       <tr
                         onClick={() => canExpand && setExpandedGolferId((p) => p === entry.golfer_id ? null : entry.golfer_id)}
                         className={`border-t border-gray-100 transition-colors ${
-                          isMyPick ? "bg-stone-100 hover:bg-stone-200" : "hover:bg-gray-50"
+                          isMyPick ? `${ROW_MINE} hover:bg-green-100` : "hover:bg-gray-50"
                         } ${canExpand ? "cursor-pointer" : ""}`}
                       >
                         {/* Position */}
@@ -778,8 +800,12 @@ export function TournamentDetail() {
                                 <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className="size-8 sm:size-10" />
                                 {/* Fixed width on phones so Score and the column after it stay in view */}
                                 <span className={`${isLive ? "w-24" : "w-24 min-[380px]:w-32"} sm:w-auto leading-tight`}>
-                                  <span className={`block ${isMine(g.id) ? "font-bold text-gray-900" : isFaded ? "font-medium text-gray-600" : "font-medium text-gray-900"}`}>{g.name}</span>
-                                  {isMine(g.id) && <span className="block text-xs font-semibold text-green-800">Your pick</span>}
+                                  <span className={`block ${isMine(g) ? "font-bold text-green-900" : isFaded ? "font-medium text-gray-600" : "font-medium text-gray-900"}`}>
+                                    {isMine(g) && isTeamEvent && star}
+                                    {g.name}
+                                    {isMine(g) && !isTeamEvent && star}
+                                    {isMine(g) && <span className="sr-only">, your pick</span>}
+                                  </span>
                                   {!isTeamEvent && entry.golfer_country && (
                                     <span className="hidden sm:block text-xs text-gray-600">{entry.golfer_country}</span>
                                   )}

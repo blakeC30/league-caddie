@@ -25,9 +25,9 @@ export function ForgotPassword() {
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 429) {
-        setError("Too many requests. Please wait an hour before trying again.");
+        setError("Too many requests. Wait an hour before trying again.");
       } else {
-        setError("Something went wrong. Please try again.");
+        setError("Something went wrong. Try again.");
       }
     } finally {
       setLoading(false);

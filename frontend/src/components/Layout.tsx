@@ -154,7 +154,7 @@ export function Layout() {
             </span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
               <Link to="/leagues" className="inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                My leagues
+                My Leagues
               </Link>
               <Link to="/terms" className="inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                 Terms of Service

@@ -38,9 +38,10 @@ export function suggestedMultiplier(tournamentName: string): number {
  * Examples:
  *   "Arnold Palmer Invitational pres. by Mastercard" → "Arnold Palmer Invitational"
  *   "the Memorial Tournament pres. by Workday"       → "The Memorial Tournament"
+ *   "THE PLAYERS Championship"                       → "The Players Championship"
  */
 export function fmtTournamentName(name: string): string {
-  return name.replace(/\s+(?:pres\.|presented)\s+by\s+.+$/i, "").trim().replace(/^the /, "The ");
+  return name.replace(/\s+(?:pres\.|presented)\s+by\s+.+$/i, "").trim().replace(/^the /, "The ").replace("THE PLAYERS", "The Players");
 }
 
 /** Tournament name for use inside a sentence: "the U.S. Open", "the Memorial Tournament". */
@@ -127,6 +128,12 @@ export function formatRank(rank: number, isTied: boolean): string {
 export function formatOrdinal(n: number): string {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${suffix}`;
+}
+
+/** How a picked golfer finished: "Missed cut", "Withdrew", "T5th" or undefined when there is no place. */
+export function pickFinish(pick: { position: number | null; is_tied: boolean; golfer_status: string | null }): string | undefined {
+  return { CUT: "Missed cut", MDF: "Missed the final round", WD: "Withdrew", DQ: "Disqualified" }[pick.golfer_status ?? ""]
+    ?? (pick.position !== null ? `${pick.is_tied ? "T" : ""}${formatOrdinal(pick.position)}` : undefined);
 }
 
 /**

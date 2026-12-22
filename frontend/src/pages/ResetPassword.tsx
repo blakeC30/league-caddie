@@ -66,7 +66,7 @@ export function ResetPassword() {
       if (status === 400) {
         setExpired(true);
       } else {
-        setError("Something went wrong. Please try again.");
+        setError("Something went wrong. Try again.");
       }
     } finally {
       setLoading(false);

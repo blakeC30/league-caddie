@@ -4,7 +4,7 @@
 
 import { useAuthStore } from "../../store/authStore";
 import type { PlayoffRoundOut } from "../../api/endpoints";
-import { TABLE_HEAD } from "../../styles";
+import { ROW_MINE, TABLE_HEAD } from "../../styles";
 import { formatPoints } from "../../utils";
 
 export interface PlayoffRoundBreakdownProps {
@@ -89,12 +89,12 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                     <tr
                       key={member.id}
                       className={`border-t border-gray-200 ${
-                        isMe ? "bg-stone-100" : "bg-white"
+                        isMe ? ROW_MINE : "bg-white"
                       }`}
                     >
                       <td className="px-4 py-3 align-top">
                         <span className={`text-gray-900 ${isWinner || isMe ? "font-bold" : "font-medium"}`}>
-                            {member.display_name}{isMe && " (you)"}
+                            {member.display_name}{isMe && <span className="sr-only"> (you)</span>}
                             {isWinner && <span className="block text-green-800">Won</span>}
                           </span>
                       </td>

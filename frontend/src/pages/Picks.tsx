@@ -17,7 +17,7 @@ import { PicksTable } from "../components/picks/PicksTable";
 import type { OtherPlayoffEntry } from "../components/picks/PicksTable";
 import type { StandingsRow } from "../api/endpoints";
 import { BUTTON, PAGE_TITLE } from "../styles";
-import { fmtTournamentName, formatOrdinal, formatPoints } from "../utils";
+import { fmtTournamentName, formatOrdinal, formatPoints, pickFinish, tournamentNote } from "../utils";
 
 /** "36th of 192, $36,251 behind 35th". Ties show only the place. */
 function placeLine(rows: StandingsRow[], userId: string | null): string | null {
@@ -172,7 +172,10 @@ export function Picks() {
         id: t.id,
         name: fmtTournamentName(t.name),
         startDate: t.start_date,
-        picked: !!pick,
+        endDate: t.end_date,
+        golfer: pick?.golfer.name ?? null,
+        finish: pick && pickFinish(pick),
+        multiplier: tournamentNote(t.status, t.effective_multiplier),
         points: pick ? pick.points_earned ?? 0 : league?.no_pick_penalty ?? 0,
         missedCut: pick?.golfer_status === "CUT",
       };

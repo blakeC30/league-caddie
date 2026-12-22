@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SortButton, type SortDir } from "../SortButton";
 import { GolferAvatar } from "../GolferAvatar";
-import { BUTTON, CARD, FOCUS } from "../../styles";
-import { fmtTournamentName, formatDate, formatOrdinal, formatPoints, tournamentNote } from "../../utils";
+import { CARD, FOCUS } from "../../styles";
+import { fmtTournamentName, formatDate, formatPoints, pickFinish, tournamentNote } from "../../utils";
 import type { LeagueTournamentOut, Pick, League, MyPlayoffPodOut, PlayoffTournamentPickOut } from "../../api/endpoints";
 
 type StatusFilter = "default" | "upcoming" | "all";
@@ -128,13 +128,12 @@ export function PicksTable({
     const final = t.status === "completed" && !t.scoring_pending;
     if (pick) {
       const golfers = [{ pgaTourId: pick.golfer.pga_tour_id, name: pick.golfer.name }];
-      const out = { CUT: "Missed cut", MDF: "Missed the final round", WD: "Withdrew", DQ: "Disqualified" }[pick.golfer_status ?? ""];
-      const position = pick.position !== null ? `${pick.is_tied ? "T" : ""}${formatOrdinal(pick.position)}` : undefined;
+      const finish = pickFinish(pick);
       if (t.status === "scheduled") return { golfers };
       if (!final || pick.points_earned === null) {
-        return { golfers, note: out ?? position ?? (t.status === "completed" ? "Waiting for prize money" : undefined) };
+        return { golfers, note: finish ?? (t.status === "completed" ? "Waiting for prize money" : undefined) };
       }
-      return { golfers, points: pick.points_earned, note: out ?? position };
+      return { golfers, points: pick.points_earned, note: finish };
     }
     // Another member's pick that isn't revealed yet must say so rather than "No pick",
     // which would leak whether they have picked.
@@ -175,24 +174,16 @@ export function PicksTable({
         {/* Keep the tabs so the user can switch back */}
         {statusFilter !== "default" && filterTabs}
         <div className={CARD}>
-          {seasonOver || statusFilter === "upcoming" ? (
-            <>
-              <p className="font-semibold text-gray-900">{seasonOver ? "Season complete" : "Nothing coming up"}</p>
-              <p className="mt-1 text-sm text-gray-600">
-                {seasonOver
-                  ? "Every tournament in this league has been played."
-                  : "There’s nothing on the schedule after this week’s tournament."}
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold text-gray-900">No picks yet</p>
-              <p className="mt-1 mb-4 text-sm text-gray-600">Your picks and points will show here.</p>
-              <Link to={`/leagues/${leagueId}/pick`} className={BUTTON}>
-                Make pick
-              </Link>
-            </>
-          )}
+          <p className="font-semibold text-gray-900">
+            {leagueTournaments.length === 0 ? "No tournaments scheduled" : seasonOver ? "Season complete" : "Nothing coming up"}
+          </p>
+          <p className="mt-1 text-sm text-gray-600">
+            {leagueTournaments.length === 0
+              ? isViewingSelf ? "Your picks will show here once the schedule is set." : "Picks will show here once the schedule is set."
+              : seasonOver
+              ? "Every tournament in this league has been played."
+              : "There’s nothing on the schedule after this week’s tournament."}
+          </p>
         </div>
       </div>
     );

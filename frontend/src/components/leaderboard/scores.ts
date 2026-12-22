@@ -76,14 +76,27 @@ export function leaders(entries: LeaderboardEntry[]): [LeaderboardEntry, ...Lead
 
 const shots = (n: number) => `${n} shot${n === 1 ? "" : "s"}`;
 
-/** "4 shots behind Wyndham Clark", "2 shots ahead of Sam Stevens", "Tied for the lead". Null when out or not started. */
+/** "Wyndham Clark leads at -6", "Wyndham Clark and Sam Stevens lead at -6", "3 golfers tied for the lead at -6". */
+export function leadLine(entries: LeaderboardEntry[]): string | null {
+  const order = leaders(entries);
+  if (!order) return null;
+  const [first, second] = order;
+  const at = `at ${fmtStp(first.total_score_to_par)}`;
+  const tied = order.filter((e) => e.total_score_to_par === first.total_score_to_par).length;
+  if (tied === 1) return `${entryName(first)} ${first.partner_name ? "lead" : "leads"} ${at}`;
+  if (tied === 2 && !first.partner_name) return `${entryName(first)} and ${entryName(second)} lead ${at}`;
+  return `${tied} ${first.partner_name ? "teams" : "golfers"} tied for the lead ${at}`;
+}
+
+/** "4 shots behind Wyndham Clark", "4 shots behind the leaders", "2 shots ahead of Sam Stevens", "Tied for the lead". Null when out or not started. */
 export function gapLine(e: LeaderboardEntry, entries: LeaderboardEntry[]): string | null {
   const order = leaders(entries);
   if (!order || e.total_score_to_par === null || (e.status && e.status in OUT)) return null;
-  const [first, second] = order;
+  const [first, second, third] = order;
   const behind = e.total_score_to_par - first.total_score_to_par!;
-  if (behind > 0) return `${shots(behind)} behind ${entryName(first)}`;
+  if (behind > 0) return `${shots(behind)} behind ${second.total_score_to_par === first.total_score_to_par ? "the leaders" : entryName(first)}`;
   if (!second) return null;
   const ahead = second.total_score_to_par! - e.total_score_to_par;
-  return ahead > 0 ? `${shots(ahead)} ahead of ${entryName(second)}` : "Tied for the lead";
+  if (ahead === 0) return "Tied for the lead";
+  return `${shots(ahead)} ahead of ${third?.total_score_to_par === second.total_score_to_par ? "second place" : entryName(second)}`;
 }

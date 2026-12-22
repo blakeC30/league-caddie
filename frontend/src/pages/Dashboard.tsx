@@ -8,7 +8,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useLeague, useLeagueTournaments, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
-import { formatOrdinal, formatPoints, formatPurse, theTournament } from "../utils";
+import { formatOrdinal, formatPoints, theTournament } from "../utils";
 import { useMyPicks, useStandings, useTournamentField, useTournamentLeaderboard, useTournaments, useTournamentSyncStatus } from "../hooks/usePick";
 import { useBracket, useMyPlayoffPicks, useMyPlayoffPod, usePlayoffMatch } from "../hooks/usePlayoff";
 import { useAuthStore } from "../store/authStore";
@@ -22,7 +22,7 @@ import { StandingsTable } from "../components/StandingsTable";
 import { TournamentFacts } from "../components/TournamentFacts";
 import { Trophy } from "../components/Trophy";
 import { GolferLines } from "../components/leaderboard/GolferLines";
-import { entryName, fmtStp, fmtTeeDay, currentRound, gapLine, leaders, scoreLine, todayLine } from "../components/leaderboard/scores";
+import { currentRound, fmtTeeDay, gapLine, leadLine, scoreLine, todayLine } from "../components/leaderboard/scores";
 import type { LeaderboardEntry, StandingsRow } from "../api/endpoints";
 import { BUTTON_SECONDARY, CARD, FOCUS_ON_GREEN, PAGE_TITLE, SECTION_TITLE, STATUS, TEXT_LINK } from "../styles";
 
@@ -43,9 +43,9 @@ function Says({ label, title, children }: { label?: string; title: string; child
 /** Who won, or how many share first place. */
 function winnerLine(rows: StandingsRow[], season: string): string {
   const first = rows.filter((r) => r.rank === 1);
-  if (first.length === 1) return `${first[0].display_name} wins the ${season}`;
-  if (first.length === 2) return `${first[0].display_name} and ${first[1].display_name} tie for first`;
-  return `${first.length} members tie for first`;
+  if (first.length === 1) return `${first[0].display_name} won the ${season}`;
+  if (first.length === 2) return `${first[0].display_name} and ${first[1].display_name} tied for first`;
+  return `${first.length} members tied for first`;
 }
 
 export function Dashboard() {
@@ -118,14 +118,13 @@ export function Dashboard() {
       .sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
 
     const entries = leaderboard?.entries ?? [];
-    const lead = leaders(entries)?.[0];
+    const lead = leadLine(entries);
     const round = currentRound(entries);
     const teeTimes = (field ?? []).flatMap((g) => g.tee_time ?? []).sort();
-    const name = theTournament(t.name);
 
     const facts = (
       <TournamentFacts tournament={t} extra={myPod?.is_playoff_week && "Playoff"}>
-        {lead && <p className="mt-3">{entryName(lead)} leads at {fmtStp(lead.total_score_to_par)}</p>}
+        {lead && <p className="mt-3">{lead}</p>}
         {(isLive || teeTimes.length > 0) && (
           <p className="mt-2">
             <Link to={`/leagues/${leagueId}/tournaments/${t.id}`} className={LINK_ON_GREEN}>
@@ -157,7 +156,7 @@ export function Dashboard() {
       const photo = <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className={PHOTO} />;
       if (!score) return board("golfer", <Says label={playoff ?? "Your pick"} title={g.name}>{waiting}</Says>, photo);
       return board("golfer", (
-        <Says label={g.name} title={score}>
+        <Says label={playoff ? g.name : `Your pick, ${g.name}`} title={score}>
           <p>{g.entry!.status === "CUT" ? "No points this week" : todayLine(g.entry!, round) ?? gapLine(g.entry!, entries)}</p>
           {playoff && <p className="mt-2 font-semibold text-balance">{playoff}</p>}
         </Says>
@@ -165,7 +164,7 @@ export function Dashboard() {
     };
 
     if (myPod?.is_playoff_week) {
-            if (!myPod.is_in_playoffs) {
+      if (!myPod.is_in_playoffs) {
         return board("soon", <Says label={match} title="You’re not in this round" />);
       }
       if (!isLive && (myPod.round_status === "drafting" || myPod.round_status === "pending")) {
@@ -231,7 +230,7 @@ export function Dashboard() {
       const penalty = league!.no_pick_penalty;
       return board("missed", (
         <Says label="No pick this week" title={penalty ? formatPoints(penalty, false) : "No points"}>
-          <p>{penalty ? `Taken off your total when ${name} ends` : "Every golfer has teed off."}</p>
+          <p>{penalty ? "Taken off your total once the prize money is official" : "Every golfer has teed off."}</p>
         </Says>
       ));
     }
@@ -246,14 +245,14 @@ export function Dashboard() {
         </Says>
       ));
     }
-    const purse = formatPurse(t.purse_usd);
     return board("act", (
       <Says title="Who’s your pick?">
         <p>
-          {[
-            purse && `${purse} purse.`,
-            isLive ? "You can still pick anyone who hasn’t teed off." : teeTimes[0] && `First tee time ${fmtTeeDay(teeTimes[0])}.`,
-          ].filter(Boolean).join(" ")}
+          {isLive
+            ? "You can still pick anyone who hasn’t teed off."
+            : teeTimes[0]
+            ? `First tee time is ${fmtTeeDay(teeTimes[0])}.`
+            : "You can change your pick until your golfer tees off."}
         </p>
         <Link to={pickPath} className={`${STATUS.act.button} mt-5`}>Choose a golfer</Link>
       </Says>
@@ -293,7 +292,6 @@ export function Dashboard() {
                 <p className="mt-3 tabular-nums">
                   {formatPoints(champion.total_points, false)} in the final
                   {runnerUp && `, beating ${runnerUp.display_name}`}
-                  {runnerUp && runnerUp.total_points !== null && ` with ${formatPoints(runnerUp.total_points, false)}`}
                 </p>
               )}
               <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={`${LINK_ON_GREEN} mt-2`}>See bracket</Link>
@@ -323,7 +321,12 @@ export function Dashboard() {
                   ))}
                 </ol>
                 {playoffSeeded && !champion && <p className="mt-4 font-semibold">The playoff results aren’t final yet.</p>}
-                <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={`${LINK_ON_GREEN} mt-3 self-start`}>Full standings</Link>
+                <div className="mt-3 flex flex-wrap gap-x-6">
+                  {playoffSeeded && !champion && (
+                    <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={LINK_ON_GREEN}>See bracket</Link>
+                  )}
+                  <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={LINK_ON_GREEN}>Full standings</Link>
+                </div>
               </>
             }
           >
@@ -388,7 +391,7 @@ export function Dashboard() {
               )}
             </div>
             {playoffSeeded && (
-              <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>Playoff bracket</Link>
+              <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>Playoff Bracket</Link>
             )}
           </div>
           {standings ? (
@@ -412,8 +415,8 @@ export function Dashboard() {
 
       {/* Quick links */}
       <div className="flex justify-center gap-2">
-        <Link to={`/leagues/${leagueId}/roster`} className={BUTTON_SECONDARY}>League roster</Link>
-        <Link to={`/leagues/${leagueId}/rules`} className={BUTTON_SECONDARY}>League rules</Link>
+        <Link to={`/leagues/${leagueId}/roster`} className={BUTTON_SECONDARY}>League Roster</Link>
+        <Link to={`/leagues/${leagueId}/rules`} className={BUTTON_SECONDARY}>League Rules</Link>
       </div>
     </div>
   );

@@ -30,23 +30,23 @@ export function Register() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!firstName.trim()) {
-      setError("Please enter your first name.");
+      setError("Enter your first name.");
       return;
     }
     if (!lastName.trim()) {
-      setError("Please enter your last name.");
+      setError("Enter your last name.");
       return;
     }
     if (!displayName.trim()) {
-      setError("Please enter a display name.");
+      setError("Enter a display name.");
       return;
     }
     if (!email.trim()) {
-      setError("Please enter your email address.");
+      setError("Enter your email address.");
       return;
     }
     if (!password) {
-      setError("Please enter a password.");
+      setError("Enter a password.");
       return;
     }
     if (password.length < 8) {
@@ -54,7 +54,7 @@ export function Register() {
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError("Passwords don't match.");
       return;
     }
     setError("");

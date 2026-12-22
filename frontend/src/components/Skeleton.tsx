@@ -233,9 +233,9 @@ export function MyPicksSkeleton() {
 
       <div className="rounded-xl overflow-hidden">
         <BoardTop className="sm:p-8" />
-        <div className="bg-green-900 px-5 sm:px-8 pt-44 sm:pt-52 pb-5 sm:pb-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="rounded-b-xl border border-t-0 border-gray-200 bg-white px-5 sm:px-8 pt-44 sm:pt-52 pb-5 sm:pb-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <SkeletonBlock key={i} className="h-10 w-20 !bg-white/20" />
+            <SkeletonBlock key={i} className="h-10 w-20" />
           ))}
         </div>
       </div>

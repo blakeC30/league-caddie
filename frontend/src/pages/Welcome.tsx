@@ -39,9 +39,9 @@ const EXAMPLE = {
 const DESCRIPTIONS = {
   hero: "Example league, Golf Buddies League. Standings after The Players Championship: Dave is first with $8,480,400 after picking Cameron Young, who won $4,500,000. Sam is second with $6,145,750 after picking Xander Schauffele, who won $1,725,000. Mike is third with $5,839,850 after picking Tommy Fleetwood, who won $731,250. Ellie is fourth with $5,683,600 after picking Scottie Scheffler, who won $271,250.",
   picks: "Bar chart of the league’s 12 picks: Scheffler 4, Fleetwood 2, Åberg 1, Lowry 1, McIlroy 1, Schauffele 1 (Sam’s pick), Young 1 and one member with no pick.",
-  pickList: "Example pick list: Jordan Spieth and Xander Schauffele are marked used, Tony Finau is selected, and Patrick Cantlay and Viktor Hovland are available.",
+  pickList: "Example pick list: Jordan Spieth is marked used at the Genesis Invitational and Xander Schauffele at the Players Championship, Tony Finau is selected, and Patrick Cantlay and Viktor Hovland are available.",
   joinRequests: "Example join requests panel: Chris and Amy are waiting, each with Approve and Deny.",
-  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in the semifinals, so Sam plays Ellie in the final, where rankings are open: each ranks 4 golfers and gets 2.",
+  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in the semifinals, so Sam plays Ellie in the final, where rankings are open.",
 };
 
 const STANDINGS = [
@@ -72,11 +72,11 @@ const PICKS: GolferPickGroup[] = [
 }));
 
 const PICK_LIST = [
-  { golfer: "Jordan Spieth", used: true },
+  { golfer: "Jordan Spieth", used: "the Genesis Invitational" },
   { golfer: "Patrick Cantlay" },
   { golfer: "Tony Finau", selected: true },
   { golfer: "Viktor Hovland" },
-  { golfer: "Xander Schauffele", used: true },
+  { golfer: "Xander Schauffele", used: "the Players Championship" },
 ];
 
 function pod(id: number, position: number, winner: string | null, members: [seed: number, name: string, points: number | null][]): PlayoffPodOut {
@@ -257,6 +257,16 @@ function PrizeHole() {
   );
 }
 
+/** Mirrors the round headings on the bracket page. */
+function RoundHeading({ title, status }: { title: string; status: string }) {
+  return (
+    <div className="text-sm">
+      <p className="text-lg font-semibold">{title}</p>
+      <p className="text-green-100">{status}</p>
+    </div>
+  );
+}
+
 /** Mirrors the PickForm list and GolferCard states. */
 function ExamplePickList() {
   return (
@@ -271,7 +281,7 @@ function ExamplePickList() {
           <Initials name={golfer} className={`w-10 h-10 text-sm ${used ? "grayscale" : ""}`} />
           <p className={`flex-1 font-semibold ${used ? "text-gray-600" : "text-gray-900"}`}>
             {golfer}
-            {used && <span className="block text-sm font-normal">Used this season</span>}
+            {used && <span className="block text-sm font-normal">Used at {used}</span>}
           </p>
           {selected && <span className="text-sm font-semibold text-green-800">Selected</span>}
         </div>
@@ -544,11 +554,15 @@ export function Welcome() {
           >
             <div className="grid gap-4 sm:grid-cols-2 sm:items-center">
               <div className="space-y-4">
+                <RoundHeading title="Semifinals" status="Finished" />
                 {SEMIFINALS.map((p) => (
-                  <PlayoffBracketCard key={p.id} pod={p} leagueId="" currentUserId="" title={`Semifinal ${p.bracket_position}`} picksPerPlayer={2} />
+                  <PlayoffBracketCard key={p.id} pod={p} title={`Semifinal ${p.bracket_position}`} />
                 ))}
               </div>
-              <PlayoffBracketCard pod={FINAL} leagueId="" currentUserId="" title="Final" picksPerPlayer={2} />
+              <div className="space-y-4">
+                <RoundHeading title="Final" status="Rankings open" />
+                <PlayoffBracketCard pod={FINAL} title="Final" />
+              </div>
             </div>
           </Screen>
         </div>
@@ -660,7 +674,7 @@ export function Welcome() {
                 Privacy Policy
               </Link>
               <a href="mailto:support@league-caddie.com" className={FOOTER_LINK}>
-                Contact Us
+                Contact us
               </a>
             </div>
           </div>

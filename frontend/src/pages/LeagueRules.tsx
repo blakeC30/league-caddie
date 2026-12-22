@@ -54,7 +54,7 @@ export function LeagueRules() {
   const failed = [league, schedule, ...(noPlayoffs ? [] : [playoffConfig])].filter((q) => q.isError);
 
   useEffect(() => {
-    document.title = "League rules — League Caddie";
+    document.title = "League Rules — League Caddie";
   }, []);
 
   // Purchase gate — before errors, because the requests are refused without a plan
@@ -65,7 +65,7 @@ export function LeagueRules() {
   const header = (
     <div>
       <BackLink to={`/leagues/${leagueId}`} />
-      <h1 className={PAGE_TITLE}>League rules</h1>
+      <h1 className={PAGE_TITLE}>League Rules</h1>
       {league.data && <p className="mt-1 text-gray-600 break-words">{league.data.name}</p>}
     </div>
   );
@@ -143,7 +143,8 @@ export function LeagueRules() {
           </li>
           <li>Points are added once the tournament is over and the prize money is <strong>official</strong>.</li>
           <li>
-            <strong>Equal totals</strong> are ordered by most picks made, then best single week, then who joined the league first.
+            Members with <strong>equal totals</strong> share the same place. They are listed, and seeded for the playoffs, by most
+            picks made, then best single week, then who joined the league first.
           </li>
         </RuleSection>
 

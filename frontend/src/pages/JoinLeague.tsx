@@ -86,7 +86,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
     return (
       <AuthCard tone="redo" title="This invite link doesn't work" intro="Check that you have the whole link, or ask your league manager for it again.">
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Go to my leagues
+          Go to My Leagues
         </Link>
       </AuthCard>
     );
@@ -98,7 +98,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
     return (
       <AuthCard tone="redo" title={`${preview.name} isn't taking new members`} intro="Ask the league manager if you think you should be in.">
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Go to my leagues
+          Go to My Leagues
         </Link>
       </AuthCard>
     );
@@ -113,7 +113,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
         intro="That includes requests you're waiting on. Leave a league or withdraw a request to join this one."
       >
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Go to my leagues
+          Go to My Leagues
         </Link>
       </AuthCard>
     );
@@ -162,7 +162,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
         title="Request sent"
         intro={
           <span role="status" className="break-words">
-            {preview.name} will appear in My leagues once the manager accepts you.
+            {preview.name} will appear in My Leagues once the manager accepts you.
           </span>
         }
       >
@@ -182,7 +182,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
         ) : (
           <div>
             <Link to="/leagues" className={`${BUTTON} w-full`}>
-              Go to my leagues
+              Go to My Leagues
             </Link>
             <button onClick={() => setShowWithdrawConfirm(true)} className={`${TEXT_LINK} mt-2 -mb-3`}>
               Withdraw request

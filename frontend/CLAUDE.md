@@ -70,7 +70,7 @@ src/
 │   ├── Trophy.tsx              # Gold, silver or bronze trophy (`place`) in a white circle
 │   ├── LoadError.tsx           # "We couldn't load …" card with Try again; use it whenever a query has isError
 │   ├── BackLink.tsx            # Chevron link back to the dashboard (or another named page)
-│   ├── StatCard.tsx            # One number and its label, no box of its own (`onGreen` on a board)
+│   ├── StatCard.tsx            # One number and its label, no box of its own
 │   ├── Spinner.tsx             # Fallback loading spinner (secondary pages)
 │   ├── ErrorBoundary.tsx       # React error boundary wrapper
 │   ├── Toaster.tsx             # Toast notification system
@@ -80,7 +80,7 @@ src/
 │   ├── PlayoffPreferenceEditor.tsx # Reusable ranked preference list editor (supports team events)
 │   ├── picks/                  # Pick-related sub-components
 │   │   ├── PicksTable.tsx      # Season pick history cards with sort/filter
-│   │   ├── SeasonTotalCard.tsx  # Green board: season total, one bar per tournament, four stats
+│   │   ├── SeasonTotalCard.tsx  # Season total on green; below it on white, one bar per tournament (green points, gray missed cut, red no pick; hover, focus or tap shows the pick) and four stats
 │   │   └── MemberDropdown.tsx   # Member selector for viewing other members' picks
 │   ├── leaderboard/            # Leaderboard sub-components
 │   │   ├── StandingsTr.tsx      # Standings table row
@@ -219,11 +219,11 @@ Always use these exact key shapes — mismatches cause stale data:
 
 `Welcome.tsx` and `Dashboard.tsx` are the reference screens. Match them. Navigation, forms and settings are quiet. Game screens (leagues, dashboard, picks, standings, tournament, bracket) get their color from solid greens, big numbers, medals and golfer photos. Every game screen has at least one large colored surface showing the member's own status. A game screen that is only white, gray and dark green is not finished.
 
-- **Hierarchy comes from size and weight**: page title `text-2xl sm:text-3xl font-semibold`, section title `text-lg font-semibold`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Sentence case everywhere. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
+- **Hierarchy comes from size and weight**: page title `text-2xl sm:text-3xl font-semibold`, section title `text-lg font-semibold`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Title case only for a page's name wherever it is a title, link or browser tab (My Leagues, Playoff Bracket, League Rules, League Roster, Manage League). Sentence case for everything else: actions, questions, section headings, buttons, labels and sentences. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
 - **One title per page.** Don't repeat the league or page name above it.
 - **Flat color**: no gradients, glows, blobs or colored shadows. `shadow-lg` only on things that float (menus, modals, toasts).
-- **Boards**: the tournament, your pick, season total and champion are flat boards. `green-800` for a league or tournament, `green-700` for the member's status while the season is on (must pick, picked, missed, not open yet) and for a playoff champion, `green-900` once the season is over and for the lower half of the season total. No status board is white. The colors live in `STATUS` in `styles.ts`. A board holds a number, a status or a golfer; if it has none, make it smaller.
-- **Stay in the scheme**: greens, white and neutral gray on app pages, with red only as text for a missed week, an error or a destructive action. Over-par scores are gray, not red. No yellow, amber, lime, blue, orange or pink, and no black or `green-950` backgrounds. The exceptions are the small rank medals and `Trophy` (gold, silver, bronze). Notices are a `stone-100` box with dark text.
+- **Boards**: the tournament, your pick, season total and champion are flat boards. `green-800` for a league or tournament, `green-700` for the member's status while the season is on (must pick, picked, missed, not open yet) and for a playoff champion, and `green-900` once the season is over. No status board is white. The season total is `green-800` with a white lower half for its chart and stats. The colors live in `STATUS` in `styles.ts`. A board holds a number, a status or a golfer; if it has none, make it smaller.
+- **Stay in the scheme**: greens, white and neutral gray on app pages, with red only as text for a missed week, an error or a destructive action. Over-par scores are gray, not red. No yellow, amber, lime, blue, orange or pink, and no black or `green-950` backgrounds. The exceptions are the small rank medals, `Trophy` (gold, silver, bronze) and the light green of `ROW_MINE`, only for the member's own row and their golfers. Notices are a `stone-100` box with dark text.
 - **Golfer photos** (`GolferAvatar`) are always in a circle, centered, never a cut-out on an edge. A large one is only for the pick in that tournament, with the golfer's name in the text. Best pick is an ordinary stat with no photo or color.
 - **Course art** (`CourseArt`) belongs to the landing page only, not app pages or sign in. Don't replace it with another illustration.
 - **No badges, chips or pills.** Live and multipliers are plain text from `tournamentNote`: "Live, 1.5× points".
@@ -239,13 +239,14 @@ Always use these exact key shapes — mismatches cause stale data:
 
 - Radius: `rounded-xl` for cards, `rounded-lg` for buttons, inputs and rows, `rounded-full` only for avatars and medals
 - Cards: `bg-white border border-gray-200 rounded-xl p-5 sm:p-6`, no shadow
-- Color: `green-800` primary actions, `green-900` hover and boards, `stone-100` your own row, `green-700` ring for a selection, red for destructive or errors
+- Color: `green-800` primary actions, `green-900` hover and boards, `ROW_MINE` (green-50 with a green-600 line on the left) your own row and your golfers on a leaderboard, `stone-100` notices and the chosen menu option, `green-700` ring for a selection, red for destructive or errors
 - Primary button: `inline-flex items-center justify-center min-h-11 px-5 bg-green-800 hover:bg-green-900 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors`
 - Secondary button: same shape, `bg-white border border-gray-300 hover:border-gray-500 text-gray-800 font-medium`
 - Destructive button: same shape, `border border-red-300 text-red-700 hover:bg-red-50`; solid `bg-red-700` only for the final confirm
 - Focus: `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800` (`outline-white` on green)
 - Text input: `w-full min-h-11 border border-gray-400 rounded-lg px-3 text-base sm:text-sm` plus the focus outline (16px on phones stops iOS zooming in)
 - Overlay elements: rings on focused/selected items need a `p-1` buffer on the scroll container to avoid clipping
+- Your own row has no visible "(you)": the highlight marks it, and "(you)" stays as `sr-only` text. First place is the same size as every other row
 - Golf-style ranking: show `T2` for ties, no `#` prefix, first place as `1` (never `T1`)
 - Use `tabular-nums` on numeric table columns for aligned digits
 - `Welcome.tsx` shows example versions of app screens. It imports `PickBarChart` and `PlayoffBracketCard`, and copies the look of the standings table, the pick list (`GolferCard`) and the join requests panel. When you restyle any of those, update `Welcome.tsx` in the same change.

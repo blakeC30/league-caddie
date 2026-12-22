@@ -347,7 +347,7 @@ export function Settings() {
 
       <section className={`${CARD} space-y-2`}>
         <div className="flex items-center justify-between gap-3 min-h-11">
-          <h2 className={SECTION_TITLE}>My leagues</h2>
+          <h2 className={SECTION_TITLE}>My Leagues</h2>
           {!!leagues?.length && (
             <button type="button" onClick={() => setIsEditingLeagues(!isEditingLeagues)} className={TEXT_LINK}>
               {isEditingLeagues ? "Done" : "Leave a league"}

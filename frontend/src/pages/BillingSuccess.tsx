@@ -177,7 +177,7 @@ export function BillingSuccess() {
     return (
       <AuthCard title="Payment received">
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Go to my leagues
+          Go to My Leagues
         </Link>
       </AuthCard>
     );
@@ -226,7 +226,7 @@ export function BillingSuccess() {
         <p className="text-sm text-gray-600">
           Refresh this page in a minute, or check{" "}
           <Link to="/leagues" className={INLINE_LINK}>
-            My leagues
+            My Leagues
           </Link>
           . If it still isn't there,{" "}
           <a href="mailto:support@league-caddie.com" className={INLINE_LINK}>

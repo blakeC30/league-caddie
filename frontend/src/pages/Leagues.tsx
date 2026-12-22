@@ -35,7 +35,7 @@ export function Leagues() {
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    document.title = "My leagues — League Caddie";
+    document.title = "My Leagues — League Caddie";
   }, []);
 
   const [joinCode, setJoinCode] = useState("");
@@ -58,7 +58,7 @@ export function Leagues() {
   return (
     <div className="space-y-6">
       <h1 className={PAGE_TITLE}>
-        {empty && !createBlocked && !atLeagueCap ? "Start or join a league" : "My leagues"}
+        {empty && !createBlocked && !atLeagueCap ? "Start or join a league" : "My Leagues"}
       </h1>
 
       {isLoading ? (

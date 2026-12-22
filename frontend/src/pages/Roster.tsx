@@ -12,7 +12,7 @@ import { PlanRequired } from "../components/PlanRequired";
 import { useRoster, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
 import { useAuthStore } from "../store/authStore";
 import { RosterSkeleton } from "../components/Skeleton";
-import { BUTTON_SECONDARY, CARD, PAGE_TITLE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
 const TH = "px-4 py-2.5 text-left font-medium";
 const TD = "px-4 py-3";
@@ -30,7 +30,7 @@ export function Roster() {
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    document.title = "Roster — League Caddie";
+    document.title = "League Roster — League Caddie";
   }, []);
 
   // Reset to page 1 when search changes
@@ -80,7 +80,7 @@ export function Roster() {
     name: (
       <>
         {m.display_name}
-        {m.user_id === currentUser?.id && " (you)"}
+        {m.user_id === currentUser?.id && <span className="sr-only"> (you)</span>}
         {m.role === "manager" && <span className="ml-2 font-medium text-green-800">Manager</span>}
       </>
     ),
@@ -94,7 +94,7 @@ export function Roster() {
       <div>
         <BackLink to={`/leagues/${leagueId}`} />
         <div className="flex flex-wrap items-baseline gap-x-3">
-          <h1 className={PAGE_TITLE}>Roster</h1>
+          <h1 className={PAGE_TITLE}>League Roster</h1>
           {sorted.length > 0 && (
             <p role="status" className="text-sm text-gray-600">
               {filtered.length === sorted.length
@@ -135,7 +135,7 @@ export function Roster() {
         <>
           <ul className="sm:hidden bg-white border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-200 text-sm">
             {rows.map((m) => (
-              <li key={m.id} className={`px-4 py-3 ${m.isMe ? "bg-stone-100" : ""}`}>
+              <li key={m.id} className={`px-4 py-3 ${m.isMe ? ROW_MINE : ""}`}>
                 <p className={`break-words text-gray-900 ${m.isMe ? "font-bold" : "font-medium"}`}>{m.name}</p>
                 <p className="flex flex-wrap gap-x-3 text-gray-600">
                   {m.realName && <span className="min-w-0 break-words">{m.realName}</span>}
@@ -158,7 +158,7 @@ export function Roster() {
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {rows.map((m) => (
-                  <tr key={m.id} className={m.isMe ? "bg-stone-100" : ""}>
+                  <tr key={m.id} className={m.isMe ? ROW_MINE : ""}>
                     <td className={`${TD} text-gray-900 break-words ${m.isMe ? "font-bold" : "font-medium"}`}>{m.name}</td>
                     <td className={`${TD} text-gray-600 break-words`}>{m.realName || "—"}</td>
                     <td className={`${TD} text-gray-600 whitespace-nowrap`}>{m.joined || "—"}</td>

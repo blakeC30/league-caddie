@@ -26,6 +26,11 @@ export const MENU = "bg-white border border-gray-200 rounded-xl shadow-lg overfl
 export const MENU_ITEM = `w-full min-h-11 px-4 py-2 flex items-center justify-between gap-3 text-left text-sm transition-colors ${FOCUS_INSET}`;
 
 export const CARD = "bg-white border border-gray-200 rounded-xl p-5 sm:p-6";
+/**
+ * The member's own row, or their golfer's, in any table or list. The left line is an inset shadow so nothing
+ * shifts. Safari doesn't draw shadows on a <tr>, so the first cell has it too.
+ */
+export const ROW_MINE = "bg-green-50 shadow-[inset_2px_0_0_var(--color-green-600)] [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-green-600)]";
 /** On <thead>; cells are `px-4 py-2.5 text-left font-medium`. */
 export const TABLE_HEAD = "bg-green-800 text-white";
 export const PAGE_TITLE = "text-2xl sm:text-3xl font-semibold text-gray-900";

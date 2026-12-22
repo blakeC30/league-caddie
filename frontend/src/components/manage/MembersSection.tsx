@@ -3,7 +3,7 @@ import type { LeagueMember, LeaguePurchaseStatus, User } from "../../api/endpoin
 import { ClearableInput } from "../ClearableInput";
 import { useRemoveMember, useUpdateMemberRole } from "../../hooks/useLeague";
 import { MembersListSkeleton } from "../Skeleton";
-import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_TITLE, TEXT_LINK } from "../../styles";
 import type { ConfirmModalState } from "./shared";
 
 export interface MembersSectionProps {
@@ -120,11 +120,11 @@ export function MembersSection({
             const isRowManager = m.role === "manager";
             const fullName = [m.user.first_name, m.user.last_name].filter(Boolean).join(" ");
             return (
-              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-sm ${isMe ? "bg-stone-100" : ""}`}>
+              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-sm ${isMe ? ROW_MINE : ""}`}>
                 <div className="flex-1 basis-60 min-w-0">
                   <p className={`${isMe ? "font-bold" : "font-medium"} text-gray-900 break-words`}>
                     {m.user.display_name}
-                    {isMe && " (you)"}
+                    {isMe && <span className="sr-only"> (you)</span>}
                     {isRowManager && <span className="ml-2 font-medium text-green-800">Manager</span>}
                   </p>
                   <p className="flex flex-wrap gap-x-3 text-gray-600">

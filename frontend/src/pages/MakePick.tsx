@@ -53,7 +53,7 @@ export function MakePick() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    document.title = "Make Pick — League Caddie";
+    document.title = "Make your pick — League Caddie";
   }, []);
   const [confirmed, setConfirmed] = useState<GolferInField | null>(null);
   const [confirmedPlayoff, setConfirmedPlayoff] = useState(false);
@@ -372,7 +372,7 @@ export function MakePick() {
         tone="missed"
         label="Picks are closed"
         title="You missed this one"
-        text={`Every golfer has teed off. ${penalty ? `No pick costs you ${formatPoints(penalty, false)} when ${name} is final.` : "No points this week."}`}
+        text={`Every golfer has teed off. ${penalty ? `No pick costs you ${formatPoints(penalty, false)} once the prize money is official.` : "No points this week."}`}
       >
         {leaderboardButton}
       </Message>
@@ -391,14 +391,14 @@ export function MakePick() {
   // Tee times are available when the field is released and at least one entry has a tee_time set.
   const hasTeetimes = !fieldNotReleased && (field ?? []).some((g) => g.tee_time != null);
 
-  // IN_PROGRESS with no field entries — can't pick without tee time data.
-  if (effectiveField.length === 0) {
+  // Once a tournament has started, the backend refuses picks without tee times.
+  if (effectiveField.length === 0 || (tournament.status === "in_progress" && !hasTeetimes)) {
     return (
       <Message
         {...message}
         tone="soon"
-        title="Picks aren’t open yet"
-        text="The list of golfers isn’t out yet. Check back soon."
+        title="Tee times aren’t in yet"
+        text="You can pick once they arrive. Check back soon."
       />
     );
   }
@@ -433,7 +433,7 @@ export function MakePick() {
             This is a two-person team event. Pick one golfer and you score the team’s full prize money. You can still pick
             their partner in another week.{" "}
             <Link to={`/leagues/${leagueId}/rules`} className={`font-medium text-green-800 underline underline-offset-4 rounded-lg ${FOCUS}`}>
-              League rules
+              League Rules
             </Link>
           </p>
         )}

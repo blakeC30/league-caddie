@@ -78,7 +78,7 @@ export function Standings() {
       {/* Page header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="space-y-1">
-          <h1 className={PAGE_TITLE}>{pageView === "bracket" ? "Playoff bracket" : "Standings"}</h1>
+          <h1 className={PAGE_TITLE}>{pageView === "bracket" ? "Playoff Bracket" : "Standings"}</h1>
           {standings && (
             <p className="text-sm text-gray-600">
               {standings.season_year} season{pageView === "bracket" && !!bracket?.playoff_config.playoff_size && `, ${playoffFormat(bracket.playoff_config)}`}{pageView === "standings" && last && `, after ${theTournament(last.tournament_name)}`}

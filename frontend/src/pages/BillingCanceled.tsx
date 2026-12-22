@@ -27,11 +27,11 @@ export function BillingCanceled() {
       intro={
         leagueId
           ? "You haven't been charged and your league hasn't changed."
-          : "You haven't been charged and the league wasn't created. You can start it again from My leagues."
+          : "You haven't been charged and the league wasn't created. You can start it again from My Leagues."
       }
     >
       <Link to={leagueId ? `/leagues/${leagueId}` : "/leagues"} className={`${BUTTON} w-full`}>
-        {leagueId ? "Back to league" : "Back to my leagues"}
+        {leagueId ? "Back to league" : "Back to My Leagues"}
       </Link>
     </AuthCard>
   );

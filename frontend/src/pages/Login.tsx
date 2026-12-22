@@ -26,11 +26,11 @@ export function Login() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) {
-      setError("Please enter your email address.");
+      setError("Enter your email address.");
       return;
     }
     if (!password) {
-      setError("Please enter your password.");
+      setError("Enter your password.");
       return;
     }
     setError("");
@@ -53,7 +53,7 @@ export function Login() {
           ? "You've been signed out. Sign in again to continue."
           : invited
           ? "New to League Caddie? Create a free account and you'll come straight back to your invite."
-          : "Sign in to make this week's pick."
+          : "Sign in to see your leagues."
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">

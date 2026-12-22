@@ -15,7 +15,7 @@ import { useDropdownDirection } from "../../hooks/useDropdownDirection";
 import { SkeletonBlock } from "../Skeleton";
 import { StatCard } from "../StatCard";
 import { SortButton, type SortDir } from "../SortButton";
-import { CARD, FOCUS, INPUT, MENU, MENU_ITEM, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../../styles";
+import { CARD, FOCUS, INPUT, MENU, MENU_ITEM, ROW_MINE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../../styles";
 import { PickBarChart } from "./PickBarChart";
 import { PlayoffRoundBreakdown } from "./PlayoffRoundBreakdown";
 
@@ -491,10 +491,10 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                         return (
                           <tr
                             key={row.userId}
-                            className={`border-t border-gray-200 ${isMe ? "bg-stone-100 font-bold" : "bg-white font-medium"}`}
+                            className={`border-t border-gray-200 ${isMe ? `${ROW_MINE} font-bold` : "bg-white font-medium"}`}
                           >
                             <td className="px-2.5 sm:px-4 py-3 text-gray-900">
-                              {row.displayName}{isMe && " (you)"}
+                              {row.displayName}{isMe && <span className="sr-only"> (you)</span>}
                             </td>
                             <td className="px-2.5 sm:px-4 py-3 text-gray-600">
                               {isNoPick ? (

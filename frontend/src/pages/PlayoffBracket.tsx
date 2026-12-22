@@ -21,7 +21,8 @@ import { GolferAvatar } from "../components/GolferAvatar";
 import { LoadError } from "../components/LoadError";
 import { PlanRequired } from "../components/PlanRequired";
 import { Trophy } from "../components/Trophy";
-import { BUTTON, BUTTON_SECONDARY, CARD, PAGE_TITLE, SECTION_TITLE, STATUS } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, STATUS } from "../styles";
+import { fmtStp, posLabel } from "../components/leaderboard/scores";
 import { fmtTournamentName, formatPoints, playoffFormat } from "../utils";
 import { tournamentsApi } from "../api/endpoints";
 import type { PlayoffPickOut } from "../api/endpoints";
@@ -131,7 +132,7 @@ function BracketGrid({ rounds, numPodsRound1, slotH }: {
   return (
     <div>
       {numRounds > 1 && (
-        <p className={`mb-3 text-sm text-gray-600 ${HIDE_SWIPE_HINT[numRounds] ?? ""}`}>Swipe to see later rounds</p>
+        <p className={`mb-3 text-sm text-gray-600 ${HIDE_SWIPE_HINT[numRounds] ?? ""}`}>Swipe to see other rounds</p>
       )}
       {/* The padding leaves room for the ring and focus outline around a card. */}
       <div className="overflow-x-auto -mx-1.5 px-1.5 pb-4">
@@ -217,7 +218,7 @@ function MemberLine({ row, truncate }: { row: MatchRow; truncate?: boolean }) {
       {row.seed !== null && <span className="w-5 shrink-0 text-sm text-gray-600 tabular-nums">{row.seed}</span>}
       <span className={`flex-1 min-w-0 flex gap-1 ${row.isWinner || (row.isMe && !row.isOut) ? "font-bold" : "font-medium"} ${row.seed === null ? "text-gray-600" : "text-gray-900"}`}>
         <span className={`min-w-0 ${truncate ? "truncate" : "break-words"}`}>{row.name}</span>
-        {row.isMe && <span className="shrink-0">(you)</span>}
+        {row.isMe && <span className="sr-only">(you)</span>}
         {row.isWinner && <span className="sr-only">, won</span>}
       </span>
       {row.points != null && (
@@ -229,7 +230,7 @@ function MemberLine({ row, truncate }: { row: MatchRow; truncate?: boolean }) {
   );
 }
 
-const rowClass = (row: MatchRow) => `block px-3 py-3 ${row.isOut && !row.isWinner ? "bg-gray-50" : ""}`;
+const rowClass = (row: MatchRow) => `block px-3 py-3 ${row.isMe ? ROW_MINE : row.isOut && !row.isWinner ? "bg-gray-50" : ""}`;
 
 function PickedGolfer({ pick }: { pick: PlayoffPickOut }) {
   return (
@@ -275,15 +276,9 @@ function PodModal({
     if (!leaderboard) return new Map<string, string>();
     return new Map(
       leaderboard.entries.map((e) => {
-        const pos = e.finish_position != null
-          ? `${e.is_tied ? "T" : ""}${e.finish_position}`
-          : "—";
-        const score = e.total_score_to_par != null
-          ? e.total_score_to_par === 0 ? "E"
-            : e.total_score_to_par > 0 ? `+${e.total_score_to_par}`
-            : `${e.total_score_to_par}`
-          : "—";
-        return [e.golfer_id, `${pos} (${score})`];
+        const pos = e.status === "CUT" ? "Missed cut" : posLabel(e);
+        const score = fmtStp(e.total_score_to_par);
+        return [e.golfer_id, score ? `${pos} (${score})` : pos];
       })
     );
   }, [leaderboard]);
@@ -448,7 +443,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
   const currentUser     = useAuthStore((s) => s.user);
 
   useEffect(() => {
-    document.title = "Playoff bracket — League Caddie";
+    document.title = "Playoff Bracket — League Caddie";
   }, []);
   const { data: league } = useLeague(leagueId!);
   const { data: bracket, isLoading: bracketLoading, error: bracketError, refetch: refetchBracket } = useBracket(leagueId!);
@@ -461,7 +456,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
   const [selectedPod, setSelectedPod] = useState<SelectedPod | null>(null);
 
   // Inside Standings the page title is already there.
-  const title = !hideHeader && <h1 className={PAGE_TITLE}>Playoff bracket</h1>;
+  const title = !hideHeader && <h1 className={PAGE_TITLE}>Playoff Bracket</h1>;
 
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
