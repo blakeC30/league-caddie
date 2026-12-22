@@ -65,6 +65,7 @@ class LeagueSummaryTournament(BaseModel):
 
 class LeagueSummaryPick(BaseModel):
     golfer_name: str
+    golfer_pga_tour_id: str | None = None
     is_locked: bool
 
 
@@ -81,6 +82,8 @@ class LeagueSummaryOut(BaseModel):
     is_tied: bool = False
     total_points: int | None = None
     member_count: int = 0
+    # Added to a member's total per missed week, so zero or negative (same as LeagueOut)
+    no_pick_penalty: int
     # Role
     is_manager: bool = False
     # Current tournament
@@ -91,6 +94,8 @@ class LeagueSummaryOut(BaseModel):
     is_playoff_week: bool = False
     is_in_playoffs: bool = False
     my_playoff_picks: list[LeagueSummaryPlayoffPick] = []
+    # Winner of the final; null until the final round is completed
+    playoff_champion_name: str | None = None
     # Pick window
     pick_window_open: bool = False
     # "Picks open after X" message

@@ -12,6 +12,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -187,9 +188,35 @@ def get_league_summaries(
             .all()
         )
     config_by_league: dict[uuid.UUID, PlayoffConfig] = {c.league_id: c for c in playoff_configs}
+    config_ids = [c.id for c in playoff_configs]
+
+    # 6a. Champion per config: winner of the highest-numbered round, once completed.
+    # Seeding creates every round up front, so that round is always the final.
+    champion_by_config: dict[uuid.UUID, str] = {}
+    if config_ids:
+        final_rounds = (
+            db.query(
+                PlayoffRound.playoff_config_id,
+                func.max(PlayoffRound.round_number).label("round_number"),
+            )
+            .filter(PlayoffRound.playoff_config_id.in_(config_ids))
+            .group_by(PlayoffRound.playoff_config_id)
+            .subquery()
+        )
+        champion_by_config = {
+            row.playoff_config_id: row.display_name
+            for row in db.query(PlayoffRound.playoff_config_id, User.display_name)
+            .join(
+                final_rounds,
+                (final_rounds.c.playoff_config_id == PlayoffRound.playoff_config_id)
+                & (final_rounds.c.round_number == PlayoffRound.round_number),
+            )
+            .join(PlayoffPod, PlayoffPod.playoff_round_id == PlayoffRound.id)
+            .join(User, User.id == PlayoffPod.winner_user_id)
+            .filter(PlayoffRound.status == "completed")
+        }
 
     # 6b. Batch-load all active playoff rounds for these configs (avoids N+1 per league)
-    config_ids = [c.id for c in playoff_configs]
     all_playoff_rounds: list[PlayoffRound] = []
     if config_ids:
         all_playoff_rounds = (
@@ -348,6 +375,7 @@ def get_league_summaries(
             if pick is not None:
                 my_pick_out = LeagueSummaryPick(
                     golfer_name=pick.golfer.name,
+                    golfer_pga_tour_id=pick.golfer.pga_tour_id,
                     is_locked=pick.is_locked,
                 )
 
@@ -446,12 +474,14 @@ def get_league_summaries(
                 is_tied=is_tied,
                 total_points=total_points,
                 member_count=member_count,
+                no_pick_penalty=league.no_pick_penalty,
                 is_manager=is_manager,
                 current_tournament=current_tournament_out,
                 my_pick=my_pick_out,
                 is_playoff_week=is_playoff_week,
                 is_in_playoffs=is_in_playoffs,
                 my_playoff_picks=my_playoff_picks_out,
+                playoff_champion_name=champion_by_config.get(config.id) if config else None,
                 pick_window_open=pick_window_open,
                 preceding_tournament_name=preceding_tournament_name,
                 playoff_scoring_pending=playoff_scoring_pending,

@@ -7,8 +7,9 @@ directly so the core scoring logic gets line-level coverage.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -19,6 +20,8 @@ from app.models import (
     LeagueMemberStatus,
     LeagueTournament,
     Pick,
+    PlayoffConfig,
+    PlayoffRound,
     Season,
     Tournament,
     TournamentStatus,
@@ -349,3 +352,111 @@ class TestCalculateStandings:
         user_ids = [str(r["user_id"]) for r in rows]
         assert str(creator.id) in user_ids
         assert str(pending.id) not in user_ids
+
+
+class TestLastResult:
+    def test_latest_tournament_pick_and_no_pick(self, client, auth_headers, db):
+        user = db.query(User).filter_by(email="test@example.com").first()
+        league, season = make_league(db, user, penalty=-75_000)
+        add_member(db, league, make_user(db, "lr_nopick@example.com", "No Pick"))
+        latest = make_completed_tournament(db, league, days_ago=7)
+        older = make_completed_tournament(db, league, days_ago=14)
+        pick = make_pick(db, league, season, user, latest, 200_000.0)
+        make_pick(db, league, season, user, older, 900_000.0)
+
+        # Same user, same tournament, different league: must not leak across.
+        other, other_season = make_league(db, user, "Other", penalty=-10_000)
+        db.add(LeagueTournament(league_id=other.id, tournament_id=latest.id))
+        db.commit()
+        make_pick(db, other, other_season, user, latest, 5.0)
+
+        # Second request is served from the JSON cache.
+        for _ in range(2):
+            resp = client.get(f"/api/v1/leagues/{league.id}/standings", headers=auth_headers)
+            rows = {r["display_name"]: r for r in resp.json()["rows"]}
+            assert rows["Test User"]["last_result"] == {
+                "tournament_name": latest.name,
+                "golfer_name": pick.golfer.name,
+                "points": 200_000.0,
+            }
+            assert rows["No Pick"]["last_result"] == {
+                "tournament_name": latest.name,
+                "golfer_name": None,
+                "points": -75_000.0,
+            }
+            assert rows["Test User"]["total_points"] == 1_100_000.0
+            assert rows["No Pick"]["total_points"] == -150_000.0
+
+    def test_null_before_any_completed_tournament(self, client, auth_headers, db):
+        user = db.query(User).filter_by(email="test@example.com").first()
+        league, _ = make_league(db, user)
+        resp = client.get(f"/api/v1/leagues/{league.id}/standings", headers=auth_headers)
+        assert resp.json()["rows"][0]["last_result"] is None
+
+    def test_old_cache_rows_without_key(self, client, auth_headers, db):
+        user = db.query(User).filter_by(email="test@example.com").first()
+        league, season = make_league(db, user)
+        season.standings_cache = [
+            {
+                "user_id": str(user.id),
+                "display_name": "Cached",
+                "total_points": 5.0,
+                "pick_count": 1,
+                "missed_count": 0,
+                "best_week": 5.0,
+                "joined_at": None,
+            }
+        ]
+        season.standings_cached_at = datetime.now(UTC)
+        db.commit()
+
+        resp = client.get(f"/api/v1/leagues/{league.id}/standings", headers=auth_headers)
+        assert resp.status_code == 200
+        assert resp.json()["rows"][0]["display_name"] == "Cached"
+        assert resp.json()["rows"][0]["last_result"] is None
+        resp = client.get("/api/v1/users/me/league-summaries", headers=auth_headers)
+        assert resp.status_code == 200
+        assert resp.json()[0]["total_points"] == 5
+
+    def test_skips_unscored_and_playoff_tournaments(self, db):
+        user = make_user(db, "lr_skip@example.com")
+        league, season = make_league(db, user)
+        scored = make_completed_tournament(db, league, days_ago=21)
+        unscored = make_completed_tournament(db, league, days_ago=14)
+        playoff = make_completed_tournament(db, league, days_ago=7)
+        make_pick(db, league, season, user, scored, 100.0)
+        make_pick(db, league, season, user, unscored, None)
+        config = PlayoffConfig(league_id=league.id, season_id=season.id, playoff_size=2)
+        db.add(config)
+        db.flush()
+        db.add(PlayoffRound(playoff_config_id=config.id, round_number=1, tournament_id=playoff.id))
+        db.commit()
+
+        rows = calculate_standings(db, league, season)
+        assert rows[0]["last_result"]["tournament_name"] == scored.name
+
+    def test_query_count_does_not_grow_with_members(self, db):
+        def count_queries(members: int) -> int:
+            user = make_user(db, f"lr_q{members}@example.com")
+            league, season = make_league(db, user)
+            t = make_completed_tournament(db, league)
+            make_pick(db, league, season, user, t, 1.0)
+            for i in range(members):
+                member = make_user(db, f"lr_q{members}_{i}@example.com")
+                add_member(db, league, member)
+                make_pick(db, league, season, member, t, 1.0)
+            _ = league.id, season.year  # reload expired attributes before counting
+            statements = []
+
+            def record(conn, cursor, statement, *args):
+                statements.append(statement)
+
+            engine = db.get_bind()
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                calculate_standings(db, league, season)
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+            return len(statements)
+
+        assert count_queries(1) == count_queries(8)

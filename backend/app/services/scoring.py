@@ -27,6 +27,7 @@ from sqlalchemy import func as sqlfunc
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
+    Golfer,
     League,
     LeagueMember,
     LeagueMemberStatus,
@@ -196,7 +197,8 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
     Return standings rows for a league season, sorted best to worst.
 
     Each row is a dict with:
-      user_id, display_name, total_points, pick_count, missed_count
+      user_id, display_name, total_points, pick_count, missed_count, last_result
+    (last_result is absent before the first scored tournament and in older caches)
 
     Results are cached on the Season row for up to 5 minutes to avoid
     recomputing O(N×M) on every page load. The cache is explicitly
@@ -318,6 +320,36 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
     )
     stats_by_user = {row.user_id: row for row in pick_stats}
 
+    # Latest tournament with every pick scored, for each row's last_result.
+    unscored_ids = {
+        row.tournament_id
+        for row in db.query(Pick.tournament_id)
+        .filter(
+            Pick.league_id == league.id,
+            Pick.season_id == season.id,
+            Pick.tournament_id.in_(completed_ids),
+            Pick.points_earned.is_(None),
+        )
+        .distinct()
+    }
+    last_tournament = max(
+        (t for t in season_tournaments if t.id in completed_ids - unscored_ids),
+        key=lambda t: t.start_date,
+        default=None,
+    )
+    last_picks: dict = {}
+    if last_tournament:
+        last_picks = {
+            row.user_id: row
+            for row in db.query(Pick.user_id, Pick.points_earned, Golfer.name)
+            .join(Golfer, Golfer.id == Pick.golfer_id)
+            .filter(
+                Pick.league_id == league.id,
+                Pick.season_id == season.id,
+                Pick.tournament_id == last_tournament.id,
+            )
+        }
+
     standings = []
     for member in members:
         row = stats_by_user.get(member.user_id)
@@ -333,6 +365,15 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
         missed_count = completed_count - pick_count
         total_points = sum_points + missed_count * league.no_pick_penalty
 
+        last_result = None
+        if last_tournament:
+            last_pick = last_picks.get(member.user_id)
+            last_result = {
+                "tournament_name": last_tournament.name,
+                "golfer_name": last_pick.name if last_pick else None,
+                "points": last_pick.points_earned if last_pick else league.no_pick_penalty,
+            }
+
         standings.append(
             {
                 "user_id": member.user_id,
@@ -342,6 +383,7 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
                 "missed_count": missed_count,
                 "best_week": best_week,
                 "joined_at": member.joined_at,
+                "last_result": last_result,
             }
         )
 

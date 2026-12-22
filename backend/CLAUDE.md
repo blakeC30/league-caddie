@@ -105,7 +105,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/users/me` | token | Current user profile |
 | PATCH | `/users/me` | token | Update display_name |
 | GET | `/users/me/leagues` | token | User's approved leagues |
-| GET | `/users/me/league-summaries` | token | Batch league summaries (rank, pick, tournament, playoff context) for Leagues page |
+| GET | `/users/me/league-summaries` | token | Batch league summaries (rank, pick with `golfer_pga_tour_id`, tournament, playoff context) for Leagues page. `no_pick_penalty` is the stored value (zero or negative, same as `LeagueOut`); `playoff_champion_name` is null until the final round is completed |
 | POST | `/leagues` | token | Create league (creator → manager) |
 | GET | `/leagues/join/{invite_code}` | token | Preview league (no side effects) |
 | GET | `/leagues/my-requests` | token | User's pending requests |
@@ -138,7 +138,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/leagues/{league_id}/picks/tournament/{tournament_id}` | member | All picks for a specific tournament (pick breakdown) |
 | PATCH | `/leagues/{league_id}/picks/{pick_id}` | member | Change golfer |
 | PUT | `/leagues/{league_id}/picks/admin-override` | manager | Admin override a pick |
-| GET | `/leagues/{league_id}/standings` | member | Season standings |
+| GET | `/leagues/{league_id}/standings` | member | Season standings. Each row has `last_result` (`{tournament_name, golfer_name, points}`) for the latest fully scored regular-season tournament; no pick → `golfer_name` null and `points` = penalty; null before the first scored tournament or when the cached row predates the field |
 | GET  | `/admin/stats` | platform_admin | Aggregated platform stats (counts only, no PII) |
 | POST | `/admin/sync` | platform_admin | Full ESPN data sync |
 | POST | `/admin/sync/{pga_tour_id}` | platform_admin | Sync single tournament |
@@ -158,7 +158,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/leagues/{league_id}/playoff/pods/{pod_id}/draft` | member | Draft status (who submitted, resolved picks) |
 | GET | `/leagues/{league_id}/playoff/pods/{pod_id}/preferences` | member | My ranked preference list |
 | PUT | `/leagues/{league_id}/playoff/pods/{pod_id}/preferences` | member | Submit/replace ranked preference list |
-| POST | `/leagues/{league_id}/playoff/seed` | manager | Seed the bracket on demand |
+| POST | `/leagues/{league_id}/playoff/seed` | manager | Seed the bracket on demand. Pods are placed in standard bracket order, so the top two seeds can only meet in the final |
 | POST | `/leagues/{league_id}/playoff/override` | manager | Manually set pod winner |
 | PATCH | `/leagues/{league_id}/playoff/picks/{pick_id}` | manager | Revise golfer on a playoff pick |
 | POST | `/leagues/{league_id}/playoff/pods/{pod_id}/admin-pick` | manager | Create a playoff pick for a pod member (bypasses draft) |

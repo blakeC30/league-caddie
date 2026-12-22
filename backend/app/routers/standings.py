@@ -82,6 +82,7 @@ def get_standings(
             total_points=row["total_points"],
             pick_count=row["pick_count"],
             missed_count=row["missed_count"],
+            last_result=row.get("last_result"),
         )
         for i, row in enumerate(raw_rows)
     ]

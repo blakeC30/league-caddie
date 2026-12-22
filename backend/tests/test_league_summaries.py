@@ -29,6 +29,7 @@ from app.models import (
     TournamentStatus,
     User,
 )
+from app.schemas.user import LeagueSummaryPick
 from app.services.auth import hash_password
 
 # ---------------------------------------------------------------------------
@@ -256,6 +257,7 @@ class TestLeagueSummaries:
         data = resp.json()
         assert data[0]["my_pick"] is not None
         assert data[0]["my_pick"]["golfer_name"] == "Rory McIlroy"
+        assert data[0]["my_pick"]["golfer_pga_tour_id"] == golfer.pga_tour_id
 
     def test_member_sees_manager_false(self, client, db):
         """A regular member should see is_manager=False."""
@@ -464,3 +466,56 @@ class TestLeagueSummaries:
         assert data[0]["pick_window_open"] is False
         # The preceding tournament name should be populated
         assert data[0]["preceding_tournament_name"] is not None
+
+    def test_golfer_pga_tour_id_defaults_to_null(self):
+        assert LeagueSummaryPick(golfer_name="X", is_locked=False).golfer_pga_tour_id is None
+
+    def test_penalty_and_champion_are_per_league(self, client, auth_headers, db):
+        """Each league reports its own penalty (negative) and its own champion."""
+        user = db.query(User).filter_by(email="test@example.com").first()
+        winner = _make_user(db, "champ@example.com", "Champ")
+        finished, finished_season = _make_league(db, user, "Finished")
+        semis_only, semis_season = _make_league(db, user, "Semis Only")
+        _make_league(db, user, "No Playoff")
+        finished.no_pick_penalty = -75_000
+        semis_only.no_pick_penalty = 0
+
+        def add_bracket(league, season, final_status):
+            config = PlayoffConfig(
+                league_id=league.id, season_id=season.id, playoff_size=4, status="active"
+            )
+            db.add(config)
+            db.flush()
+            rounds = [
+                PlayoffRound(playoff_config_id=config.id, round_number=1, status="completed"),
+                PlayoffRound(playoff_config_id=config.id, round_number=2, status=final_status),
+            ]
+            db.add_all(rounds)
+            db.flush()
+            # Round 1 winners must never be reported as the champion.
+            db.add_all(
+                [
+                    PlayoffPod(
+                        playoff_round_id=rounds[0].id, bracket_position=1, winner_user_id=user.id
+                    ),
+                    PlayoffPod(
+                        playoff_round_id=rounds[0].id, bracket_position=2, winner_user_id=winner.id
+                    ),
+                    PlayoffPod(
+                        playoff_round_id=rounds[1].id, bracket_position=1, winner_user_id=winner.id
+                    ),
+                ]
+            )
+
+        add_bracket(finished, finished_season, "completed")
+        # A manager override sets the winner while the final is still "locked".
+        add_bracket(semis_only, semis_season, "locked")
+        db.commit()
+
+        resp = client.get("/api/v1/users/me/league-summaries", headers=auth_headers)
+        by_name = {row["league_name"]: row for row in resp.json()}
+        assert by_name["Finished"]["playoff_champion_name"] == "Champ"
+        assert by_name["Semis Only"]["playoff_champion_name"] is None
+        assert by_name["No Playoff"]["playoff_champion_name"] is None
+        assert by_name["Finished"]["no_pick_penalty"] == -75_000
+        assert by_name["Semis Only"]["no_pick_penalty"] == 0
