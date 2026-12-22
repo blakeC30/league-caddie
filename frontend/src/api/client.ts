@@ -44,6 +44,12 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config;
 
+    // FastAPI validation errors (422) send `detail` as a list. Callers show it as text, and rendering a list crashes the page.
+    const data = error.response?.data;
+    if (Array.isArray(data?.detail)) {
+      data.detail = data.detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "")).join(". ");
+    }
+
     // Only attempt refresh on 401 and only once per request.
     if (error.response?.status !== 401 || original._retried) {
       return Promise.reject(error);

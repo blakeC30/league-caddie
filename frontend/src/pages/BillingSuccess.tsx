@@ -11,8 +11,8 @@
  *
  * League-readiness check (up to 10 attempts, 2s between each):
  *   Polls GET /leagues/{id} until the Stripe webhook has fired and created the
- *   league + member + purchase rows atomically in the database. The "Go to My
- *   League" button is disabled until the league is confirmed ready, preventing
+ *   league + member + purchase rows atomically in the database. The "Go to
+ *   league" button is hidden until the league is confirmed ready, preventing
  *   the race condition where the user navigates before the webhook has processed.
  *   On success, related caches (league, leagueMembers, myLeagues) are invalidated
  *   so the league page renders with fresh data immediately.
@@ -31,13 +31,18 @@
  * double-invokes useEffect in development).
  *
  * If the schedule save ultimately fails, a visible warning is shown so the user
- * knows to set their tournament schedule manually from the Manage League page.
+ * knows to set their tournament schedule manually from the Manage page.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { leaguesApi } from "../api/endpoints";
+import { AuthCard } from "../components/AuthCard";
+import { Spinner } from "../components/Spinner";
+import { BUTTON, FOCUS, TEXT_LINK } from "../styles";
+
+const INLINE_LINK = `font-medium underline underline-offset-4 rounded-lg ${FOCUS}`;
 
 /**
  * Returns true if the HTTP status code is worth retrying:
@@ -125,7 +130,7 @@ export function BillingSuccess() {
   const [scheduleWarning, setScheduleWarning] = useState(false);
 
   useEffect(() => {
-    document.title = "Payment Successful — League Caddie";
+    document.title = "Payment received — League Caddie";
   }, []);
 
   // leagueReady: false while waiting for the webhook-created league to appear
@@ -169,91 +174,68 @@ export function BillingSuccess() {
     });
   }, [leagueId, queryClient]);
 
-  const leagueHref = leagueId ? `/leagues/${leagueId}` : "/leagues";
-  const manageHref = leagueId ? `/leagues/${leagueId}/manage` : "/leagues";
+  const leagueHref = `/leagues/${leagueId}`;
+  const manageHref = `/leagues/${leagueId}/manage`;
+
+  // Without a league_id there is nothing to wait for or link to.
+  if (!leagueId) {
+    return (
+      <AuthCard title="Payment received">
+        <Link to="/leagues" className={`${BUTTON} w-full`}>
+          Go to my leagues
+        </Link>
+      </AuthCard>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-10 max-w-sm w-full text-center space-y-6">
-        {/* Green checkmark circle */}
-        <div className="flex justify-center">
-          <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-green-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2.5}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-            </svg>
-          </div>
-        </div>
+    <AuthCard title={readinessError ? "Your league isn't ready yet" : leagueReady ? "Your league is ready" : "Payment received"}>
+      <p role="status" className="text-sm text-gray-600">
+        {readinessError ? (
+          <>
+            Your payment went through. Refresh this page in a minute, or check{" "}
+            <Link to="/leagues" className={`text-green-800 ${INLINE_LINK}`}>
+              My leagues
+            </Link>
+            . If it still isn't there,{" "}
+            <a href="mailto:support@league-caddie.com" className={`text-green-800 ${INLINE_LINK}`}>
+              contact support
+            </a>
+            .
+          </>
+        ) : leagueReady ? (
+          "Next, send your friends the invite link. You'll find it on the Manage page."
+        ) : (
+          "We're setting up your league. Keep this page open."
+        )}
+      </p>
 
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-gray-900">Payment Successful!</h1>
-          <p className="text-gray-500 text-sm">
-            Your league is now active for the 2026 season. You can access all features now.
+      {/* Held back while waiting: the Manage page doesn't exist until the league does */}
+      {scheduleWarning && (leagueReady || readinessError) && (
+        <div role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
+          <p className="font-semibold">Your tournament schedule wasn't saved</p>
+          <p className="mt-1">
+            {leagueReady && "Your payment went through. "}Set the schedule on the{" "}
+            <Link to={manageHref} className={INLINE_LINK}>
+              Manage page
+            </Link>{" "}
+            before anyone picks.
           </p>
         </div>
+      )}
 
-        {scheduleWarning && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-left space-y-1">
-            <p className="text-sm font-semibold text-amber-800">Tournament schedule not saved</p>
-            <p className="text-xs text-amber-700">
-              Your payment was successful, but we couldn't save your tournament schedule
-              automatically. Please set it manually from the{" "}
-              <Link to={manageHref} className="underline font-medium">
-                Manage League
-              </Link>{" "}
-              page. If this problem persists, contact support.
-            </p>
-          </div>
-        )}
-
-        {readinessError ? (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-left space-y-1">
-            <p className="text-sm font-semibold text-red-800">League setup taking longer than expected</p>
-            <p className="text-xs text-red-700">
-              Your payment was successful. Please refresh the page in a moment, or go to{" "}
-              <Link to="/leagues" className="underline font-medium">
-                My Leagues
-              </Link>{" "}
-              to find your new league. If this problem persists, contact support.
-            </p>
-          </div>
-        ) : leagueReady ? (
-          <Link
-            to={leagueHref}
-            className="block w-full bg-green-800 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors shadow-sm"
-          >
-            Go to My League
+      {leagueReady ? (
+        <div>
+          <Link to={leagueHref} className={`${BUTTON} w-full`}>
+            Go to league
           </Link>
-        ) : (
-          <div className="flex items-center justify-center gap-2 w-full bg-green-800/50 text-white font-semibold py-3 px-6 rounded-xl cursor-not-allowed select-none">
-            <svg
-              className="w-4 h-4 animate-spin flex-shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-              />
-            </svg>
-            Setting up your league…
-          </div>
-        )}
-      </div>
-    </div>
+          <Link to={manageHref} className={`${TEXT_LINK} mt-2`}>
+            Get the invite link
+          </Link>
+        </div>
+      ) : (
+        !readinessError && <Spinner className="w-6 h-6 text-green-800" />
+      )}
+    </AuthCard>
   );
 }
