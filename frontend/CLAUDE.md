@@ -18,6 +18,7 @@ src/
 ├── api/
 │   ├── client.ts       # Axios instance — DO NOT import axios directly elsewhere
 │   └── endpoints.ts    # All typed API functions + TypeScript interfaces
+├── styles.ts           # Shared class strings: BUTTON, INPUT, CARD, TABLE_HEAD, FOCUS… Use these before writing your own
 ├── store/
 │   └── authStore.ts    # Zustand: { token, user, setAuth, setToken, clearAuth }
 ├── hooks/
@@ -61,6 +62,8 @@ src/
 │   ├── CourseArt.tsx          # Landing page artwork (hole, prize money fairways) and all of its motion
 │   ├── FlagIcon.tsx            # Golf flag SVG icon used in nav and empty states
 │   ├── Skeleton.tsx            # Skeleton loading components for all major pages
+│   ├── SortButton.tsx          # Sortable column header button (`onGreen` in table headers)
+│   ├── StatCard.tsx            # One label and number, no box of its own (`onGreen` on a board)
 │   ├── Spinner.tsx             # Fallback loading spinner (secondary pages)
 │   ├── ErrorBoundary.tsx       # React error boundary wrapper
 │   ├── Toaster.tsx             # Toast notification system
@@ -68,18 +71,14 @@ src/
 │   ├── PlayoffPreferenceEditor.tsx # Reusable ranked preference list editor (supports team events)
 │   ├── picks/                  # Pick-related sub-components
 │   │   ├── PicksTable.tsx      # Season pick history cards with sort/filter
-│   │   ├── SeasonTotalCard.tsx  # Gradient card showing season total points
-│   │   ├── PicksStatCards.tsx   # Stat cards (submission rate, cuts, best pick, avg)
-│   │   ├── MemberDropdown.tsx   # Member selector for viewing other members' picks
-│   │   ├── StatCard.tsx         # Reusable stat card component
-│   │   └── SortButton.tsx       # Sort toggle button
+│   │   ├── SeasonTotalCard.tsx  # Green board with the season total; put PicksStatCards inside it
+│   │   ├── PicksStatCards.tsx   # Four figures in a row (picks made, missed cuts, best pick, average)
+│   │   └── MemberDropdown.tsx   # Member selector for viewing other members' picks
 │   ├── leaderboard/            # Leaderboard sub-components
 │   │   ├── StandingsTr.tsx      # Standings table row
 │   │   ├── PickBarChart.tsx     # Pick distribution bar chart
 │   │   ├── TournamentPicksSection.tsx # Tournament picks breakdown
-│   │   ├── PlayoffRoundBreakdown.tsx  # Playoff round summary
-│   │   ├── StatCard.tsx         # Leaderboard stat card
-│   │   └── SortButton.tsx       # Sort toggle button
+│   │   └── PlayoffRoundBreakdown.tsx  # Playoff round summary
 │   └── manage/                 # ManageLeague sub-components
 │       ├── LeagueSettingsSection.tsx
 │       ├── MembersSection.tsx

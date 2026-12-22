@@ -1,28 +1,31 @@
 /**
- * PlayoffBracketCard — a single pod/matchup card for the bracket view.
+ * PlayoffBracketCard — a single match (a "pod" in the API) in the playoff bracket.
  *
  * Displays members with their seed, points, and status (winner / eliminated /
- * current user). Links to the draft page when the user is in this pod and the
- * draft is open.
+ * current user). Links to the pick page when the user is in this match and
+ * rankings are open.
  */
 
 import { Link } from "react-router-dom";
 import { PlayoffPodOut } from "../api/endpoints";
+import { BUTTON } from "../styles";
 
 interface PlayoffBracketCardProps {
   pod: PlayoffPodOut;
   leagueId: string;
   currentUserId: string;
   roundNumber: number;
-  picksPerPlayer: number; // used to compute the total_slots hint in the "Draft active" badge
+  picksPerPlayer: number;
 }
 
-function TrophyIcon() {
+function WinnerStar() {
   return (
     <svg
-      className="w-3.5 h-3.5 text-green-600 shrink-0"
+      className="w-3.5 h-3.5 text-green-700 shrink-0"
       fill="currentColor"
       viewBox="0 0 24 24"
+      role="img"
+      aria-label="Winner"
     >
       <path d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
     </svg>
@@ -44,16 +47,16 @@ export function PlayoffBracketCard({
   const totalSlots = picksPerPlayer * pod.members.length;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all min-w-[220px] w-full">
+    <div className="bg-white border border-gray-200 rounded-xl p-4 min-w-[220px] w-full">
       {/* Header */}
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
-          Round {roundNumber} &middot; Pod {pod.bracket_position}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 mb-3">
+        <span className="text-sm font-medium text-gray-600">
+          Round {roundNumber}, match {pod.bracket_position}
         </span>
         {isDrafting && (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-            Draft Open
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+            Rankings open
           </span>
         )}
       </div>
@@ -69,15 +72,13 @@ export function PlayoffBracketCard({
             <div
               key={member.user_id}
               className={[
-                "flex items-center gap-2 px-2 py-1.5 rounded-xl transition-colors",
-                isWinner
-                  ? "bg-green-50 border-l-4 border-l-green-600"
-                  : "border-l-4 border-l-transparent",
-                isEliminated && !isWinner ? "opacity-50" : "",
+                "flex items-center gap-2 px-2 py-2 rounded-lg",
+                isWinner ? "bg-green-50" : "",
+                isEliminated && !isWinner ? "text-gray-600" : "text-gray-900",
               ].join(" ")}
             >
               {/* Seed badge */}
-              <span className="text-xs font-bold text-gray-400 w-5 shrink-0 tabular-nums">
+              <span className="text-sm text-gray-600 w-5 shrink-0 tabular-nums">
                 {member.seed}
               </span>
 
@@ -85,7 +86,7 @@ export function PlayoffBracketCard({
               <span
                 className={[
                   "text-sm flex-1 truncate",
-                  isCurrentUser ? "font-semibold text-gray-900" : "font-medium text-gray-800",
+                  isCurrentUser || isWinner ? "font-semibold" : "font-medium",
                 ].join(" ")}
               >
                 {member.display_name}
@@ -93,8 +94,8 @@ export function PlayoffBracketCard({
 
               {/* Points or winner trophy */}
               <div className="flex items-center gap-1 shrink-0">
-                {isWinner && <TrophyIcon />}
-                <span className="text-sm font-bold text-gray-700 tabular-nums">
+                {isWinner && <WinnerStar />}
+                <span className="text-sm font-semibold tabular-nums">
                   {member.total_points !== null
                     ? `$${member.total_points.toLocaleString()}`
                     : "—"}
@@ -105,10 +106,10 @@ export function PlayoffBracketCard({
         })}
       </div>
 
-      {/* Draft hint — total slots */}
+      {/* How many golfers to rank */}
       {isDrafting && (
-        <p className="mt-2 text-xs text-gray-400">
-          {totalSlots} total draft slots &middot; {picksPerPlayer} picks/player
+        <p className="mt-2 text-sm text-gray-600 text-balance">
+          Rank {totalSlots} golfers. Each member gets {picksPerPlayer}.
         </p>
       )}
 
@@ -116,12 +117,9 @@ export function PlayoffBracketCard({
       {currentUserInPod && isDrafting && (
         <Link
           to={`/leagues/${leagueId}/pick`}
-          className="mt-3 flex items-center justify-center gap-1 w-full bg-green-700 hover:bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-xl transition-colors"
+          className={`${BUTTON} mt-3 w-full`}
         >
-          Submit Rankings
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-          </svg>
+          Rank your golfers
         </Link>
       )}
     </div>

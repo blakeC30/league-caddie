@@ -1,4 +1,4 @@
-import { StatCard } from "./StatCard";
+import { StatCard } from "../StatCard";
 import { formatPoints } from "../../utils";
 
 export interface PicksStatCardsProps {
@@ -11,6 +11,7 @@ export interface PicksStatCardsProps {
   avgEarnings: number | null;
 }
 
+/** The season's four figures. Goes inside SeasonTotalCard. */
 export function PicksStatCards({
   finalTournamentCount,
   submittedForFinalCount,
@@ -21,26 +22,16 @@ export function PicksStatCards({
   avgEarnings,
 }: PicksStatCardsProps) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard
-          label="Submission Rate"
-          value={finalTournamentCount === 0 ? "—" : `${Math.round((submittedForFinalCount / finalTournamentCount) * 100)}%`}
-          sub={finalTournamentCount > 0 ? `${submittedForFinalCount} / ${finalTournamentCount} tournaments` : undefined}
-        />
-        <StatCard
-          label="Cuts Missed"
-          value={scoredPicksCount > 0 ? `${Math.round((cutsMissedCount / scoredPicksCount) * 100)}%` : "—"}
-          sub={scoredPicksCount > 0 ? `${cutsMissedCount} of ${scoredPicksCount} picks` : undefined}
-        />
-        <StatCard
-          label="Best Pick"
-          value={formatPoints(bestPickPoints)}
-          sub={bestPickGolferName}
-        />
-        <StatCard
-          label="Avg Points"
-          value={formatPoints(avgEarnings !== null ? Math.round(avgEarnings) : null)}
-        />
-      </div>
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5 bg-green-900 rounded-xl p-5 sm:p-6">
+      <StatCard onGreen label="Picks made" value={`${submittedForFinalCount} of ${finalTournamentCount}`} />
+      <StatCard onGreen label="Missed cuts" value={`${cutsMissedCount} of ${scoredPicksCount}`} />
+      <StatCard onGreen label="Best pick" value={formatPoints(bestPickPoints)} sub={bestPickGolferName} />
+      <StatCard
+        onGreen
+        label="Average"
+        value={formatPoints(avgEarnings !== null ? Math.round(avgEarnings) : null)}
+        sub="per tournament"
+      />
+    </div>
   );
 }

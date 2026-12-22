@@ -2,45 +2,45 @@
  * Skeleton primitives for loading states.
  *
  * Use these to build page-specific skeleton screens that mirror the actual
- * layout. The `animate-pulse` animation gives a subtle breathing effect.
+ * layout. Only SkeletonBlock pulses, and not when the user prefers reduced motion.
  */
+
+import { CARD, TABLE_HEAD } from "../styles";
 
 /** Generic pulsing block — pass width/height via className. */
 export function SkeletonBlock({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse bg-gray-200 rounded-lg ${className}`} />;
+  return <div className={`motion-safe:animate-pulse bg-gray-200 rounded-lg ${className}`} />;
 }
 
-/** Skeleton for a single table row (pos + name + points). */
-function SkeletonTableRow({ stripe }: { stripe: boolean }) {
+/** Green header + N striped rows. `cols` holds the width of each column's placeholder. */
+function SkeletonTable({ cols, rows }: { cols: string[]; rows: number }) {
   return (
-    <tr className={stripe ? "bg-gray-50" : "bg-white"}>
-      <td className="px-4 py-3"><SkeletonBlock className="h-4 w-6" /></td>
-      <td className="px-4 py-3"><SkeletonBlock className="h-4 w-28" /></td>
-      <td className="px-4 py-3 text-right"><SkeletonBlock className="h-4 w-16 ml-auto" /></td>
-    </tr>
-  );
-}
-
-/** Skeleton standings table — green header + N placeholder rows. */
-export function SkeletonStandingsTable({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200">
+    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
       <table className="min-w-full text-sm">
-        <thead className="bg-gradient-to-r from-green-900 to-green-700">
+        <thead className={TABLE_HEAD}>
           <tr>
-            <th className="px-4 py-2.5 text-left"><SkeletonBlock className="h-3 w-8 !bg-white/20" /></th>
-            <th className="px-4 py-2.5 text-left"><SkeletonBlock className="h-3 w-16 !bg-white/20" /></th>
-            <th className="px-4 py-2.5 text-right"><SkeletonBlock className="h-3 w-14 !bg-white/20 ml-auto" /></th>
+            {cols.map((w, i) => (
+              <th key={i} className="px-4 py-3.5"><SkeletonBlock className={`h-3 ${w} !bg-white/20`} /></th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {Array.from({ length: rows }, (_, i) => (
-            <SkeletonTableRow key={i} stripe={i % 2 !== 0} />
+            <tr key={i} className={i % 2 !== 0 ? "bg-gray-50" : "bg-white"}>
+              {cols.map((w, j) => (
+                <td key={j} className="px-4 py-3.5"><SkeletonBlock className={`h-4 ${w}`} /></td>
+              ))}
+            </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
+}
+
+/** Skeleton standings table — green header + N placeholder rows. */
+export function SkeletonStandingsTable({ rows = 5 }: { rows?: number }) {
+  return <SkeletonTable cols={["w-6", "w-28", "w-16 ml-auto"]} rows={rows} />;
 }
 
 /** Skeleton for the Dashboard page: header + tournament card + standings. */
@@ -72,9 +72,7 @@ export function DashboardSkeleton() {
       {/* Standings */}
       <div className="space-y-3">
         <SkeletonBlock className="h-6 w-24" />
-        <div className="[&_thead]:bg-none [&_thead]:bg-green-900">
-          <SkeletonStandingsTable rows={5} />
-        </div>
+        <SkeletonStandingsTable rows={5} />
       </div>
 
       {/* Quick links */}
@@ -89,12 +87,10 @@ export function DashboardSkeleton() {
 /** Skeleton for the Leaderboard standings view: search + table + pagination. */
 export function LeaderboardSkeleton() {
   return (
-    <div className="space-y-4 animate-pulse">
-      <SkeletonBlock className="h-9 w-full sm:w-72 rounded-lg" />
+    <div className="space-y-4">
+      <SkeletonBlock className="h-11 w-full sm:w-72" />
       <SkeletonStandingsTable rows={10} />
-      <div className="flex justify-center">
-        <SkeletonBlock className="h-4 w-40" />
-      </div>
+      <SkeletonBlock className="h-4 w-40 mx-auto" />
     </div>
   );
 }
@@ -102,12 +98,9 @@ export function LeaderboardSkeleton() {
 /** Generic page skeleton — used as lazy-load Suspense fallback. */
 export function PageSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div className="space-y-1">
-        <SkeletonBlock className="h-3 w-28" />
-        <SkeletonBlock className="h-8 w-48" />
-      </div>
-      <SkeletonBlock className="h-48 w-full rounded-2xl" />
+    <div className="space-y-6">
+      <SkeletonBlock className="h-9 w-48" />
+      <SkeletonBlock className="h-48 w-full rounded-xl" />
       <div className="space-y-3">
         {Array.from({ length: 4 }, (_, i) => (
           <SkeletonBlock key={i} className="h-5 w-full" />
@@ -120,64 +113,34 @@ export function PageSkeleton() {
 /** Skeleton for Roster: header + search + table rows. */
 export function RosterSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div>
-        <SkeletonBlock className="h-3 w-20 mb-3" />
-        <SkeletonBlock className="h-3 w-28 mb-1" />
-        <SkeletonBlock className="h-8 w-24" />
-      </div>
-      <SkeletonBlock className="h-9 w-full sm:w-72 rounded-xl" />
-      <div className="overflow-x-auto rounded-2xl border border-gray-200">
-        <table className="min-w-full text-sm">
-          <thead className="bg-gradient-to-r from-green-900 to-green-700">
-            <tr>
-              <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-24 !bg-white/20" /></th>
-              <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-20 !bg-white/20" /></th>
-              <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-20 !bg-white/20" /></th>
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: 8 }, (_, i) => (
-              <tr key={i} className={i % 2 !== 0 ? "bg-gray-50" : "bg-white"}>
-                <td className="px-4 py-3"><SkeletonBlock className="h-4 w-28" /></td>
-                <td className="px-4 py-3"><SkeletonBlock className="h-4 w-20" /></td>
-                <td className="px-4 py-3"><SkeletonBlock className="h-4 w-20" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className="space-y-6">
+      <SkeletonBlock className="h-9 w-32" />
+      <SkeletonBlock className="h-11 w-full sm:w-72" />
+      <SkeletonTable cols={["w-28", "w-20", "w-20"]} rows={8} />
     </div>
   );
 }
 
-/** Skeleton for MakePick: header + golfer list. */
+/** Skeleton for MakePick: header + tournament board + golfer list. */
 export function MakePickSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div className="space-y-1">
-        <SkeletonBlock className="h-3 w-24" />
-        <SkeletonBlock className="h-8 w-40" />
+    <div className="space-y-6">
+      <SkeletonBlock className="h-9 w-48" />
+      <div className="rounded-xl bg-green-900 px-5 sm:px-6 py-4 space-y-2">
+        <SkeletonBlock className="h-6 w-48 !bg-white/20" />
+        <SkeletonBlock className="h-3 w-32 !bg-white/20" />
       </div>
-      <div className="rounded-2xl border border-gray-200 overflow-hidden">
-        <div className="bg-gradient-to-r from-green-900 to-green-700 px-5 py-4 space-y-2">
-          <SkeletonBlock className="h-5 w-48 !bg-white/20" />
-          <SkeletonBlock className="h-3 w-32 !bg-white/20" />
-        </div>
-        <div className="px-4 py-3">
-          <SkeletonBlock className="h-9 w-full rounded-lg" />
-        </div>
-        <div className="divide-y divide-gray-100">
-          {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="flex items-center gap-3 px-4 py-3">
-              <div className="w-9 h-9 rounded-full bg-gray-200 flex-shrink-0" />
-              <div className="space-y-1.5 flex-1">
-                <SkeletonBlock className="h-4 w-32" />
-                <SkeletonBlock className="h-3 w-20" />
-              </div>
+      <SkeletonBlock className="h-11 w-full" />
+      <div className="space-y-2">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 px-4 py-3 bg-white border border-gray-200 rounded-lg">
+            <div className="w-10 h-10 rounded-full bg-gray-200 flex-shrink-0" />
+            <div className="space-y-1.5 flex-1">
+              <SkeletonBlock className="h-4 w-32" />
+              <SkeletonBlock className="h-3 w-20" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -186,17 +149,14 @@ export function MakePickSkeleton() {
 /** Skeleton for PlayoffBracket: bracket placeholder. */
 export function PlayoffBracketSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      <div className="space-y-1">
-        <SkeletonBlock className="h-3 w-28" />
-        <SkeletonBlock className="h-8 w-40" />
-      </div>
+    <div className="space-y-6">
+      <SkeletonBlock className="h-9 w-48" />
       <div className="flex gap-8 overflow-x-auto py-4">
         {Array.from({ length: 3 }, (_, round) => (
           <div key={round} className="flex flex-col gap-4 min-w-[200px]">
             <SkeletonBlock className="h-4 w-20 mx-auto" />
             {Array.from({ length: Math.max(1, 4 >> round) }, (_, pod) => (
-              <div key={pod} className="rounded-xl border border-gray-200 p-3 space-y-2">
+              <div key={pod} className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
                 <SkeletonBlock className="h-4 w-28" />
                 <SkeletonBlock className="h-4 w-24" />
               </div>
@@ -211,35 +171,14 @@ export function PlayoffBracketSkeleton() {
 /** Skeleton for TournamentDetail: header + leaderboard table. */
 export function TournamentDetailSkeleton() {
   return (
-    <div className="max-w-4xl mx-auto space-y-4 animate-pulse">
+    <div className="max-w-4xl mx-auto space-y-4">
       <SkeletonBlock className="h-4 w-20" />
-      <div className="rounded-2xl border border-gray-200 overflow-hidden">
-        <div className="bg-gradient-to-r from-green-900 to-green-700 px-5 py-4 space-y-2">
-          <SkeletonBlock className="h-6 w-56 !bg-white/20" />
-          <SkeletonBlock className="h-3 w-40 !bg-white/20" />
-        </div>
+      <div className="rounded-xl bg-green-900 px-5 sm:px-6 py-4 space-y-2">
+        <SkeletonBlock className="h-6 w-56 !bg-white/20" />
+        <SkeletonBlock className="h-3 w-40 !bg-white/20" />
       </div>
-      <SkeletonBlock className="h-9 w-full sm:w-64 rounded-lg" />
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
-        <table className="min-w-full text-sm">
-          <thead className="bg-gradient-to-r from-green-900 to-green-700">
-            <tr>
-              {["w-8", "w-28", "w-12", "w-10", "w-10", "w-10", "w-10", "w-16"].map((w, i) => (
-                <th key={i} className="px-3 py-2.5"><SkeletonBlock className={`h-3 ${w} !bg-white/20`} /></th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: 12 }, (_, i) => (
-              <tr key={i} className={i % 2 !== 0 ? "bg-gray-50" : "bg-white"}>
-                {["w-6", "w-24", "w-10", "w-8", "w-8", "w-8", "w-8", "w-14"].map((w, j) => (
-                  <td key={j} className="px-3 py-2.5"><SkeletonBlock className={`h-4 ${w}`} /></td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <SkeletonBlock className="h-11 w-full sm:w-64" />
+      <SkeletonTable cols={["w-6", "w-24", "w-10", "w-8", "w-8", "w-8", "w-8", "w-14"]} rows={12} />
     </div>
   );
 }
@@ -247,7 +186,7 @@ export function TournamentDetailSkeleton() {
 /** Skeleton for a tournament checkbox list (CreateLeague / ManageLeague schedule). */
 export function TournamentListSkeleton() {
   return (
-    <div className="space-y-3 animate-pulse">
+    <div className="space-y-3">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3">
           <div className="w-4 h-4 rounded bg-gray-200 flex-shrink-0" />
@@ -261,88 +200,37 @@ export function TournamentListSkeleton() {
 
 /** Skeleton for a members table (ManageLeague members section). */
 export function MembersTableSkeleton() {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-gray-100 animate-pulse">
-      <table className="min-w-full text-sm">
-        <thead className="bg-gradient-to-r from-green-900 to-green-700">
-          <tr>
-            <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-20 !bg-white/20" /></th>
-            <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-14 !bg-white/20" /></th>
-            <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-16 !bg-white/20" /></th>
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: 5 }, (_, i) => (
-            <tr key={i} className={i % 2 !== 0 ? "bg-gray-50" : "bg-white"}>
-              <td className="px-4 py-3"><SkeletonBlock className="h-4 w-28" /></td>
-              <td className="px-4 py-3"><SkeletonBlock className="h-4 w-16" /></td>
-              <td className="px-4 py-3"><SkeletonBlock className="h-4 w-20" /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <SkeletonTable cols={["w-28", "w-16", "w-20"]} rows={5} />;
 }
 
-/** Skeleton for the MyPicks page: header + season total + stat cards + picks table. */
+/** Skeleton for the MyPicks page: header + season total with its figures + list of picks. */
 export function MyPicksSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
-      {/* Page header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <SkeletonBlock className="h-3 w-28" />
-          <SkeletonBlock className="h-8 w-20" />
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <SkeletonBlock className="h-9 w-24" />
+        <SkeletonBlock className="h-11 w-28" />
+      </div>
+
+      <div className="bg-green-900 rounded-xl p-5 sm:p-6 space-y-6">
+        <div className="space-y-2">
+          <SkeletonBlock className="h-3 w-24 !bg-white/20" />
+          <SkeletonBlock className="h-9 w-40 !bg-white/20" />
         </div>
-        <SkeletonBlock className="h-10 w-28 rounded-xl" />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <SkeletonBlock key={i} className="h-10 w-20 !bg-white/20" />
+          ))}
+        </div>
       </div>
 
-      {/* Season total card */}
-      <div className="bg-gradient-to-br from-green-900 via-green-800 to-green-700 rounded-2xl p-6 space-y-2">
-        <SkeletonBlock className="h-3 w-24 !bg-white/20" />
-        <SkeletonBlock className="h-10 w-40 !bg-white/20" />
-      </div>
-
-      {/* Stat cards grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
-            <SkeletonBlock className="h-3 w-20" />
-            <SkeletonBlock className="h-7 w-16" />
+      <div className={`${CARD} space-y-6`}>
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="flex items-center justify-between gap-4">
+            <SkeletonBlock className="h-10 w-40" />
+            <SkeletonBlock className="h-10 w-24" />
           </div>
         ))}
-      </div>
-
-      {/* Picks table */}
-      <div className="space-y-2">
-        <div className="flex gap-1">
-          <SkeletonBlock className="h-7 w-16 rounded-lg" />
-          <SkeletonBlock className="h-7 w-20 rounded-lg" />
-          <SkeletonBlock className="h-7 w-10 rounded-lg" />
-        </div>
-        <div className="overflow-x-auto rounded-xl border border-gray-200">
-          <table className="min-w-full text-sm">
-            <thead className="bg-gradient-to-r from-green-900 to-green-700">
-              <tr>
-                <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-24 !bg-white/20" /></th>
-                <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-16 !bg-white/20" /></th>
-                <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-14 !bg-white/20" /></th>
-                <th className="px-4 py-2.5"><SkeletonBlock className="h-3 w-16 !bg-white/20" /></th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 8 }, (_, i) => (
-                <tr key={i} className={i % 2 !== 0 ? "bg-gray-50" : "bg-white"}>
-                  <td className="px-4 py-3"><SkeletonBlock className="h-4 w-32" /></td>
-                  <td className="px-4 py-3"><SkeletonBlock className="h-4 w-24" /></td>
-                  <td className="px-4 py-3"><SkeletonBlock className="h-4 w-16" /></td>
-                  <td className="px-4 py-3 text-right"><SkeletonBlock className="h-4 w-20 ml-auto" /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   );

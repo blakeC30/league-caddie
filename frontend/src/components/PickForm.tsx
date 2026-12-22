@@ -7,6 +7,7 @@
 
 import { useState } from "react";
 import type { GolferInField, Pick } from "../api/endpoints";
+import { BUTTON } from "../styles";
 import { ClearableInput } from "./ClearableInput";
 import { GolferCard } from "./GolferCard";
 
@@ -52,13 +53,12 @@ export function PickForm({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onClear={() => setSearch("")}
-        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
       />
 
       {/* Golfer list */}
       <div className="space-y-2 max-h-[480px] overflow-y-auto p-1">
         {filtered.length === 0 && (
-          <p className="text-center text-gray-400 py-8">No golfers match your search.</p>
+          <p className="py-4 text-sm text-gray-600">No golfers match your search.</p>
         )}
         {filtered.map((g) => (
           <GolferCard
@@ -73,7 +73,7 @@ export function PickForm({
       </div>
 
       {error && (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
+        <p className="text-sm text-red-700 bg-red-50 border border-red-300 rounded-lg px-4 py-3">
           {error}
         </p>
       )}
@@ -82,21 +82,20 @@ export function PickForm({
       <button
         type="submit"
         disabled={!selected || submitting}
-        className="hidden sm:block w-full bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold py-2.5 rounded-lg transition-colors"
+        className={`${BUTTON} w-full max-sm:hidden`}
       >
-        {submitting ? "Saving…" : existingPick ? "Change Pick" : "Submit Pick"}
+        {submitting ? "Saving…" : existingPick ? "Change pick" : "Submit pick"}
       </button>
 
-      {/* Mobile: sticky bar directly above the bottom tab nav (h-16 = 4rem).
-          Uses the same green gradient so the two bars feel like one unit. */}
+      {/* Mobile: sticky bar directly above the bottom tab nav (h-16 = 4rem). */}
       {selected && (
         <div className="sm:hidden fixed left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 z-40" style={{ bottom: "4rem" }}>
           <button
             type="submit"
             disabled={submitting}
-            className="w-full bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold py-3 rounded-xl transition-colors text-base"
+            className={`${BUTTON} w-full`}
           >
-            {submitting ? "Saving…" : existingPick ? "Change Pick" : "Submit Pick"}
+            {submitting ? "Saving…" : existingPick ? "Change pick" : "Submit pick"}
           </button>
         </div>
       )}

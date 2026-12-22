@@ -1,19 +1,22 @@
+import type { ReactNode } from "react";
+
 export interface SeasonTotalCardProps {
   totalEarned: number;
   hasPlayoffs?: boolean;
+  /** `<PicksStatCards />`, shown as one row inside the board. */
+  children?: ReactNode;
 }
 
-export function SeasonTotalCard({ totalEarned, hasPlayoffs }: SeasonTotalCardProps) {
+export function SeasonTotalCard({ totalEarned, hasPlayoffs, children }: SeasonTotalCardProps) {
   return (
-    <div className="relative overflow-hidden bg-gradient-to-br from-green-900 via-green-800 to-green-700 rounded-2xl p-6 text-white shadow-lg shadow-green-900/20">
-      {/* Decorative blob */}
-      <div className="absolute -top-8 -right-8 w-40 h-40 rounded-full bg-white/5 blur-2xl pointer-events-none" />
-      <p className="text-xs font-bold uppercase tracking-[0.15em] text-green-300 mb-2">
-        {hasPlayoffs ? "Regular Season Total" : "Season Total"}
-      </p>
-      <p className="text-4xl font-extrabold tabular-nums">
-        {totalEarned < 0 ? "-" : ""}${Math.round(Math.abs(totalEarned)).toLocaleString()}
-      </p>
+    <div className="bg-green-900 rounded-xl text-white overflow-hidden">
+      <div className="p-5 sm:p-6">
+        <p className="text-sm text-green-100">{hasPlayoffs ? "Regular season total" : "Season total"}</p>
+        <p className="mt-1 text-3xl sm:text-4xl font-semibold tabular-nums">
+          {totalEarned < 0 ? "-" : ""}${Math.round(Math.abs(totalEarned)).toLocaleString()}
+        </p>
+      </div>
+      {children && <div className="border-t border-white/25">{children}</div>}
     </div>
   );
 }

@@ -14,10 +14,10 @@ import { FlagIcon } from "../components/FlagIcon";
 import { PlayoffBracketCard } from "../components/PlayoffBracketCard";
 import { PickBarChart } from "../components/leaderboard/PickBarChart";
 import { authApi, usersApi, type GolferPickGroup, type PlayoffPodOut } from "../api/endpoints";
+import { FOCUS_ON_GREEN, TABLE_HEAD } from "../styles";
 import { formatPoints, rankClass } from "../utils";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-900";
-const FOCUS_ON_GREEN = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 const BUTTON = `inline-flex items-center justify-center min-h-12 px-6 bg-green-800 hover:bg-green-900 text-white font-semibold rounded-lg transition-colors ${FOCUS}`;
 const BUTTON_ON_GREEN = `inline-flex items-center justify-center min-h-12 px-6 bg-white hover:bg-lime-100 text-green-900 font-semibold rounded-lg transition-colors ${FOCUS_ON_GREEN}`;
 const FOOTER_LINK = `inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg ${FOCUS_ON_GREEN}`;
@@ -40,7 +40,7 @@ const DESCRIPTIONS = {
   picks: "Bar chart of the league’s 12 picks: Scheffler 4, Fleetwood 2, Åberg 1, Lowry 1, McIlroy 1, Schauffele 1 (Sam’s pick), Young 1 and one member with no pick.",
   pickList: "Example pick list: Jordan Spieth and Xander Schauffele are marked used, Tony Finau is selected, and Patrick Cantlay and Viktor Hovland are available.",
   joinRequests: "Example join requests panel: Chris and Amy are waiting, each with Approve and Deny.",
-  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in round one, so Sam plays Ellie in round two, where the draft is open.",
+  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in round one, so Sam plays Ellie in round two, where rankings are open: each ranks 4 golfers and gets 2.",
 };
 
 const STANDINGS = [
@@ -178,7 +178,7 @@ function ExampleLeague() {
       <p className="mt-1 text-gray-600">Standings after {EXAMPLE.last.event}</p>
       <div className="mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white">
         <table className="w-full text-sm">
-          <thead className="bg-green-900 text-white whitespace-nowrap">
+          <thead className={`${TABLE_HEAD} whitespace-nowrap`}>
             <tr>
               <th className={`${cell} py-2.5 text-left font-medium`}>Pos</th>
               <th className={`${cell} py-2.5 text-left font-medium`}>Player and pick</th>
@@ -271,17 +271,17 @@ function ExamplePickList() {
       {PICK_LIST.map(({ golfer, used, selected }) => (
         <div
           key={golfer}
-          className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${
+          className={`flex items-center gap-3 px-4 py-3 rounded-lg border ${
             used
               ? "border-gray-200 bg-gray-50"
               : selected
-              ? "border-green-600 bg-green-50 ring-2 ring-green-500"
+              ? "border-green-600 bg-green-50 ring-2 ring-green-600"
               : "border-gray-200 bg-white"
           }`}
         >
           <Initials name={golfer} className={`w-10 h-10 text-sm ${used ? "opacity-40" : ""}`} />
-          <p className={`flex-1 font-medium ${used ? "text-gray-500" : "text-gray-900"}`}>{golfer}</p>
-          {used && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">Used</span>}
+          <p className={`flex-1 font-medium ${used ? "text-gray-600" : "text-gray-900"}`}>{golfer}</p>
+          {used && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700">Used</span>}
           {selected && (
             <span className="w-5 h-5 rounded-full bg-green-700 text-white flex items-center justify-center">
               <Check className="w-3 h-3" />
@@ -449,8 +449,7 @@ export function Welcome() {
             </div>
           </div>
           <Screen description={DESCRIPTIONS.picks} caption="The Players Championship, example league.">
-            {/* Larger, darker labels, and no minimum width so all bars fit on a phone */}
-            <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 [&_span]:!text-[11px] sm:[&_span]:!text-xs [&_.text-gray-500]:text-gray-700 [&_.text-red-400]:text-red-700 [&_.overflow-x-auto>div]:!min-w-0 [&_.overflow-x-auto>div]:pr-3 sm:[&_.overflow-x-auto>div]:pr-0 [&_.overflow-x-auto>div>div:last-child]:!h-14">
+            <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5">
               <p className="text-base font-semibold text-gray-900 mb-4">Who everyone picked</p>
               <PickBarChart groups={PICKS} noPickMembers={EXAMPLE.noPick} isCompleted={false} myGolferName={EXAMPLE.pick} totalMembers={EXAMPLE.members} />
             </div>
@@ -557,8 +556,7 @@ export function Welcome() {
             caption="Example league and made-up scores."
             captionClass="text-green-100"
           >
-            {/* The card's own light grays and pulsing dot are toned for a still picture */}
-            <div className="grid gap-4 sm:grid-cols-2 sm:items-center [&_.text-gray-400]:text-gray-600 [&_.opacity-50]:opacity-75 [&_.animate-pulse]:animate-none">
+            <div className="grid gap-4 sm:grid-cols-2 sm:items-center">
               <div className="space-y-4">
                 {SEMIFINALS.map((p) => (
                   <PlayoffBracketCard key={p.id} pod={p} leagueId="" currentUserId="" roundNumber={1} picksPerPlayer={2} />

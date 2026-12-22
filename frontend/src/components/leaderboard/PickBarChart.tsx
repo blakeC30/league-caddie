@@ -8,6 +8,7 @@
 
 import { useMemo, useState } from "react";
 import type { GolferPickGroup } from "../../api/endpoints";
+import { FOCUS_INSET } from "../../styles";
 
 export interface PickBarChartProps {
   groups: GolferPickGroup[];
@@ -46,11 +47,11 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
       names: g.pickers.map((p) => p.display_name),
     }));
 
-    // Add "No Pick" bar
+    // Add "No pick" bar
     if (noPickMembers.length > 0) {
       result.push({
-        label: "No Pick",
-        fullName: "No Pick",
+        label: "No pick",
+        fullName: "No pick",
         count: noPickMembers.length,
         points: null,
         earnings: null,
@@ -68,20 +69,20 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
   //   light green = all other golfers (soft, clearly secondary)
   //   muted red   = no pick submitted
   function barColor(b: Bar): string {
-    if (b.label === "No Pick") return "bg-red-300";
+    if (b.label === "No pick") return "bg-red-300";
     if (myGolferName && b.fullName === myGolferName) return "bg-green-800";
     return "bg-green-300";
   }
 
   function labelColor(b: Bar): string {
-    if (b.label === "No Pick") return "text-red-400";
+    if (b.label === "No pick") return "text-red-700";
     if (myGolferName && b.fullName === myGolferName) return "text-green-800 font-semibold";
-    return "text-gray-500";
+    return "text-gray-700";
   }
 
   function countColor(b: Bar): string {
     if (myGolferName && b.fullName === myGolferName) return "text-green-800 font-semibold";
-    return "text-gray-500";
+    return "text-gray-700";
   }
 
   function buildTooltip(b: Bar): { header: string; pct: string; names: string } {
@@ -95,7 +96,7 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
         earningsStr = ` — $${b.earnings.toLocaleString()}`;
       }
     }
-    const header = b.label === "No Pick" ? "No Pick" : `${b.fullName}${earningsStr}`;
+    const header = b.label === "No pick" ? "No pick" : `${b.fullName}${earningsStr}`;
     const pct = totalMembers > 0
       ? `${((b.count / totalMembers) * 100).toFixed(1)}% of league`
       : "";
@@ -110,46 +111,40 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
       {/* Scrollable wrapper — on narrow screens the chart scrolls horizontally
           while the tooltip below stays full-width */}
       <div className="overflow-x-auto">
-        <div style={{ minWidth: `${bars.length * 48}px` }}>
-          <div className="flex items-end gap-2 h-40 px-1">
+        {/* Right padding leaves room for the last slanted label */}
+        <div className="px-1 pr-5" style={{ minWidth: `${bars.length * 36}px` }}>
+          <div className="flex items-end gap-2 h-40">
             {bars.map((b) => (
-              <div
+              <button
                 key={b.fullName}
-                className="flex-1 h-full flex flex-col justify-end items-center cursor-pointer group"
+                type="button"
+                className={`flex-1 h-full flex flex-col justify-end items-center cursor-pointer group rounded-lg ${FOCUS_INSET}`}
                 onClick={() => {
                   const tt = buildTooltip(b);
                   setTooltip((prev) => (prev?.header === tt.header ? null : tt));
                 }}
               >
                 {/* Count + percentage stacked above the bar */}
-                <div className={`text-[10px] mb-0.5 text-center leading-tight ${countColor(b)}`}>
+                <span className={`text-xs mb-0.5 text-center leading-tight tabular-nums ${countColor(b)}`}>
                   <span className="block">{b.count}</span>
                   {totalMembers > 0 && (
-                    <span className="block text-gray-500">{((b.count / totalMembers) * 100).toFixed(1)}%</span>
+                    <span className="block">{((b.count / totalMembers) * 100).toFixed(1)}%</span>
                   )}
-                </div>
+                </span>
                 {/* Bar — percentage height resolves against the h-full column */}
-                <div
-                  className={`w-full rounded-t transition-opacity group-hover:opacity-70 ${barColor(b)}`}
+                <span
+                  className={`block w-full rounded-t transition-opacity group-hover:opacity-70 ${barColor(b)}`}
                   style={{ height: `${(b.count / maxCount) * 100}%`, minHeight: "4px" }}
                 />
-              </div>
+              </button>
             ))}
           </div>
 
           {/* X-axis labels — rotated 45deg downward so long names don't collide or overlap bars */}
-          <div className="flex gap-2 px-1" style={{ height: "80px" }}>
+          <div className="flex gap-2 h-16">
             {bars.map((b) => (
               <div key={b.fullName} className="flex-1 relative overflow-visible">
-                <span
-                  className={`text-[10px] whitespace-nowrap absolute ${labelColor(b)}`}
-                  style={{
-                    top: "4px",
-                    left: "50%",
-                    transform: "rotate(45deg)",
-                    transformOrigin: "top left",
-                  }}
-                >
+                <span className={`text-xs whitespace-nowrap absolute top-1 left-1/2 rotate-45 origin-top-left ${labelColor(b)}`}>
                   {b.label}
                 </span>
               </div>
@@ -160,10 +155,10 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
 
       {/* Tooltip */}
       {tooltip && (
-        <div className="text-xs bg-gray-100 rounded-lg px-3 py-2 mt-1 space-y-1">
-          <p className="font-semibold text-gray-800">{tooltip.header}</p>
-          {tooltip.pct && <p className="text-gray-500">{tooltip.pct}</p>}
-          {tooltip.names && <p className="text-gray-600">{tooltip.names}</p>}
+        <div className="text-sm bg-gray-100 rounded-lg px-4 py-3 space-y-0.5">
+          <p className="font-semibold text-gray-900">{tooltip.header}</p>
+          {tooltip.pct && <p className="text-gray-600">{tooltip.pct}</p>}
+          {tooltip.names && <p className="text-gray-700">{tooltip.names}</p>}
         </div>
       )}
     </div>

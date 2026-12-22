@@ -99,12 +99,12 @@ export function formatRank(rank: number, isTied: boolean): string {
   return isTied ? `T${rank}` : `${rank}`;
 }
 
-/** Returns a Tailwind text-color class based on podium position. */
+/** Returns a Tailwind text-color class based on podium position. Every color is at least 4.5:1 on white, gray-50 and green-50. */
 export function rankClass(rank: number): string {
-  if (rank === 1) return "text-amber-500 font-bold";
-  if (rank === 2) return "text-slate-400 font-semibold";
-  if (rank === 3) return "text-orange-400 font-semibold";
-  return "text-gray-500";
+  if (rank === 1) return "text-yellow-700 font-semibold";
+  if (rank === 2) return "text-slate-600 font-semibold";
+  if (rank === 3) return "text-orange-800 font-semibold";
+  return "text-gray-600";
 }
 
 /**

@@ -17,11 +17,9 @@ import { useBracket, usePlayoffConfig, useMyPlayoffPod, useMyPlayoffPicks } from
 import { DashboardSkeleton, SkeletonStandingsTable } from "../components/Skeleton";
 import type { LeagueTournamentOut } from "../api/endpoints";
 import { StandingsTr } from "../components/leaderboard/StandingsTr";
+import { FOCUS, FOCUS_ON_GREEN, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800";
-const FOCUS_ON_GREEN = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 const BOARD_BUTTON = `inline-flex items-center justify-center min-h-11 px-4 text-sm font-semibold text-green-900 bg-white hover:bg-green-100 rounded-lg transition-colors ${FOCUS_ON_GREEN}`;
-const TEXT_LINK = `inline-flex items-center min-h-11 text-sm font-medium text-green-800 underline-offset-4 hover:underline rounded-lg ${FOCUS}`;
 
 const ICONS = {
   check: "m4.5 12.75 6 6 9-13.5",
@@ -453,7 +451,7 @@ export function Dashboard() {
       {/* Standings preview — top 5, with current user appended if outside top 5 */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <h2 className="text-lg font-semibold text-gray-900">Standings</h2>
+          <h2 className={SECTION_TITLE}>Standings</h2>
           {playoffSeeded && (
             <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>
               Playoff bracket
@@ -470,10 +468,10 @@ export function Dashboard() {
           return (
             <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
               <table className="min-w-full text-sm">
-                <thead className="bg-green-900 text-white">
+                <thead className={TABLE_HEAD}>
                   <tr>
                     <th className="px-4 py-2.5 text-left font-medium w-12">Pos</th>
-                    <th className="px-4 py-2.5 text-left font-medium">Player</th>
+                    <th className="px-4 py-2.5 text-left font-medium">Member</th>
                     <th className="px-4 py-2.5 text-right font-medium">Points</th>
                   </tr>
                 </thead>
@@ -524,10 +522,7 @@ export function Dashboard() {
             </div>
           );
         })() : (
-          // The shared skeleton's header is a gradient; flatten it here.
-          <div className="[&_thead]:bg-none [&_thead]:bg-green-900">
-            <SkeletonStandingsTable rows={5} />
-          </div>
+          <SkeletonStandingsTable rows={5} />
         )}
       </div>
 

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { BUTTON, CARD, PAGE_TITLE } from "../styles";
 
 interface Props {
   children: ReactNode;
@@ -28,35 +29,19 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-          <div className="bg-white border border-gray-200 rounded-2xl p-10 max-w-md w-full text-center shadow-sm">
-            <div className="w-12 h-12 bg-red-50 text-red-600 rounded-xl flex items-center justify-center mx-auto mb-4">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </div>
-            <h1 className="text-xl font-bold text-gray-900 mb-2">
+          <div className={`${CARD} max-w-md w-full`}>
+            <h1 className={PAGE_TITLE}>
               Something went wrong
             </h1>
-            <p className="text-sm text-gray-500 mb-6">
-              An unexpected error occurred. Try refreshing the page.
+            <p className="mt-2 mb-5 text-sm text-gray-600">
+              Try refreshing the page. If that doesn’t help, go back to the home page.
             </p>
             <button
               onClick={() => {
                 this.setState({ hasError: false });
                 window.location.href = "/";
               }}
-              className="bg-green-800 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-xl shadow-sm"
+              className={BUTTON}
             >
               Go to home page
             </button>

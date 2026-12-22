@@ -33,7 +33,7 @@ export function StandingsTr({
       onClick={() => picksHref && navigate(picksHref)}
       className={`${borderTop ?? "border-t border-gray-100"} ${picksHref ? "cursor-pointer hover:bg-green-50" : ""} ${
         isMe
-          ? "bg-green-50 border-l-2 border-l-green-400"
+          ? "bg-green-50 border-l-2 border-l-green-700"
           : stripe
           ? "bg-gray-50"
           : "bg-white"

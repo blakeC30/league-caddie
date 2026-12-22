@@ -2,9 +2,10 @@ interface Props {
   className?: string;
 }
 
-export function Spinner({ className = "w-5 h-5 text-green-600" }: Props) {
+/** Takes the color of the text around it, so it is readable inside any button. */
+export function Spinner({ className = "w-5 h-5" }: Props) {
   return (
-    <svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24" role="status" aria-label="Loading">
+    <svg className={`motion-safe:animate-spin ${className}`} fill="none" viewBox="0 0 24 24" role="status" aria-label="Loading">
       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
       <path
         className="opacity-75"

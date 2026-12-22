@@ -25,7 +25,7 @@ export function GolferAvatar({ pgaTourId, name, className = "w-10 h-10", fallbac
   if (failed) {
     return (
       <div
-        className={`rounded-full bg-green-800 text-white flex items-center justify-center text-xs font-bold shrink-0 ${className}`}
+        className={`rounded-full bg-green-800 text-white flex items-center justify-center text-xs font-semibold shrink-0 ${className}`}
       >
         {fallback ?? "—"}
       </div>
