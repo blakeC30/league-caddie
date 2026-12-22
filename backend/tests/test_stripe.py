@@ -464,7 +464,7 @@ class TestHandleCheckoutCompleteCreateLeague:
         league = db.query(League).filter_by(id=pending_id).first()
         assert league is not None
         assert league.name == "Webhook League"
-        assert league.no_pick_penalty == 10000
+        assert league.no_pick_penalty == -10000
         assert league.has_active_purchase is True
 
         season = db.query(Season).filter_by(league_id=pending_id).first()

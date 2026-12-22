@@ -479,7 +479,8 @@ def _handle_checkout_complete(session: dict, db: Session) -> None:
         try:
             league_id = uuid.UUID(pending_league_id_str)
             user_id = uuid.UUID(user_id_str)
-            no_pick_penalty = int(no_pick_penalty_str)
+            # Checkout sends a positive amount; scoring adds this value, so store it negative.
+            no_pick_penalty = -abs(int(no_pick_penalty_str))
         except (ValueError, TypeError):
             raise ValueError(f"Stripe webhook create_league invalid metadata: {metadata}")
 
