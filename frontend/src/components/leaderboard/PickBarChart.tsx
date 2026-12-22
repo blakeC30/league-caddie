@@ -109,11 +109,12 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
   return (
     <div className="space-y-2">
       {/* Scrollable wrapper — on narrow screens the chart scrolls horizontally
-          while the tooltip below stays full-width */}
-      <div className="overflow-x-auto">
+          while the tooltip below stays full-width. contain-inline-size stops the chart's
+          minimum width from stretching the page around it. */}
+      <div className="overflow-x-auto contain-inline-size">
         {/* Right padding leaves room for the last slanted label */}
-        <div className="px-1 pr-5" style={{ minWidth: `${bars.length * 36}px` }}>
-          <div className="flex items-end gap-2 h-40">
+        <div className="px-1 pr-5" style={{ minWidth: `${bars.length * 32}px` }}>
+          <div className="flex items-end gap-1 sm:gap-2 h-40">
             {bars.map((b) => (
               <button
                 key={b.fullName}
@@ -128,7 +129,7 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
                 <span className={`text-xs mb-0.5 text-center leading-tight tabular-nums ${countColor(b)}`}>
                   <span className="block">{b.count}</span>
                   {totalMembers > 0 && (
-                    <span className="block">{((b.count / totalMembers) * 100).toFixed(1)}%</span>
+                    <span className="block">{((b.count / totalMembers) * 100).toFixed(b.count * 100 < totalMembers ? 1 : 0)}%</span>
                   )}
                 </span>
                 {/* Bar — percentage height resolves against the h-full column */}
@@ -141,7 +142,7 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
           </div>
 
           {/* X-axis labels — rotated 45deg downward so long names don't collide or overlap bars */}
-          <div className="flex gap-2 h-16">
+          <div className="flex gap-1 sm:gap-2 h-16">
             {bars.map((b) => (
               <div key={b.fullName} className="flex-1 relative overflow-visible">
                 <span className={`text-xs whitespace-nowrap absolute top-1 left-1/2 rotate-45 origin-top-left ${labelColor(b)}`}>

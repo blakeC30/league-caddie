@@ -91,6 +91,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
         aria-expanded={open}
         className={`${INPUT} flex items-center gap-2 hover:border-gray-600 transition-colors`}
       >
+        <span className="text-gray-600">Showing</span>
         <span className="flex-1 text-left truncate">
           {viewingMember ? viewingMember.user.display_name : "Select a member…"}
         </span>
@@ -109,7 +110,8 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search…"
+              placeholder="Search members…"
+              aria-label="Search members"
               className={INPUT}
             />
           </div>

@@ -2,7 +2,8 @@
  * StandingsTr — a single row in the season standings table.
  */
 
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { FOCUS_INSET } from "../../styles";
 import { formatPoints, formatRank, rankClass } from "../../utils";
 import type { StandingsRow } from "../../api/endpoints";
 
@@ -43,7 +44,12 @@ export function StandingsTr({
         {formatRank(row.rank, row.is_tied)}
       </td>
       <td className={`px-4 py-3 ${isMe ? "font-semibold" : ""}`}>
-        {row.display_name}
+        {picksHref ? (
+          // The row handles mouse clicks; this link is for the keyboard and screen readers
+          <Link to={picksHref} onClick={(e) => e.stopPropagation()} className={`block -mx-2 -my-3 px-2 py-3 rounded-lg ${FOCUS_INSET}`}>
+            {row.display_name}
+          </Link>
+        ) : row.display_name}
       </td>
       <td className="px-4 py-3 text-right tabular-nums font-medium">
         <span className="sm:hidden">{formatPoints(row.total_points)}</span>

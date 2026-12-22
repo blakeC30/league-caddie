@@ -105,7 +105,7 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                       <td className="px-4 py-3 align-top">
                         {picks.length > 0 ? (
                           <div className="space-y-0.5 text-gray-700">
-                            {picks
+                            {[...picks]
                               .sort((a, b) => a.draft_slot - b.draft_slot)
                               .map((p) => (
                                 <p key={p.id}>

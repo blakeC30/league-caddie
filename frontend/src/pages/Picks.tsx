@@ -8,12 +8,14 @@ import { useMyPicks, useAllPicks, useTournaments, useTournamentField } from "../
 import { useLeague, useLeagueTournaments, useLeagueMembers, useLeaguePurchase } from "../hooks/useLeague";
 import { useAuthStore } from "../store/authStore";
 import { useMyPlayoffPicks, useBracket, useMyPlayoffPod } from "../hooks/usePlayoff";
+import { PlanRequired } from "../components/PlanRequired";
 import { MyPicksSkeleton } from "../components/Skeleton";
 import { MemberDropdown } from "../components/picks/MemberDropdown";
 import { SeasonTotalCard } from "../components/picks/SeasonTotalCard";
 import { PicksStatCards } from "../components/picks/PicksStatCards";
 import { PicksTable } from "../components/picks/PicksTable";
 import type { OtherPlayoffEntry } from "../components/picks/PicksTable";
+import { BUTTON, PAGE_TITLE } from "../styles";
 
 export function Picks() {
   const { leagueId } = useParams<{ leagueId: string }>();
@@ -197,52 +199,17 @@ export function Picks() {
 
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-        <div className="bg-amber-50 rounded-full p-4 mb-6">
-          <svg className="w-12 h-12 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m0 0v2m0-2h2m-2 0H10m2-10a4 4 0 100 8 4 4 0 000-8z" />
-          </svg>
-        </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-3">League Plan Required</h2>
-        <p className="text-gray-600 max-w-sm mb-8">
-          {isManager
-            ? "This league needs an active League Plan to access features. Purchase one to get started."
-            : "Your league manager needs to purchase a League Plan to unlock all features."}
-        </p>
-        {isManager ? (
-          <Link
-            to={`/leagues/${leagueId}/manage`}
-            className="bg-green-800 hover:bg-green-700 text-white font-semibold px-6 py-3 rounded-xl transition-colors"
-          >
-            Manage &amp; Purchase
-          </Link>
-        ) : (
-          <p className="text-sm text-gray-500">Contact your league manager to activate this league.</p>
-        )}
-      </div>
-    );
+    return <PlanRequired leagueId={leagueId!} isManager={isManager} />;
   }
 
   return (
     <div className="space-y-6">
       {/* Page header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="space-y-1">
-          <p className="text-xs font-bold uppercase tracking-[0.15em] text-green-700">
-            Season History
-          </p>
-          <h1 className="text-3xl font-bold text-gray-900">Picks</h1>
-        </div>
+      <div className="flex items-center justify-between gap-4 flex-wrap min-h-11">
+        <h1 className={PAGE_TITLE}>Picks</h1>
         {pickActionAvailable && (
-          <Link
-            to={`/leagues/${leagueId}/pick`}
-            className="inline-flex items-center gap-2 bg-green-800 hover:bg-green-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl shadow-sm transition-colors"
-          >
-            {hasPickForNext || myLivePick ? "Change Pick" : "Make Pick"}
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-            </svg>
+          <Link to={`/leagues/${leagueId}/pick`} className={BUTTON}>
+            {hasPickForNext || myLivePick ? "Change pick" : "Make pick"}
           </Link>
         )}
       </div>
@@ -256,19 +223,21 @@ export function Picks() {
         />
       )}
 
-      {/* Season total */}
-      <SeasonTotalCard totalEarned={regularSeasonEarned} hasPlayoffs={playoffTournamentIds.size > 0} />
+      <SeasonTotalCard totalEarned={regularSeasonEarned} hasPlayoffs={playoffTournamentIds.size > 0}>
+        <PicksStatCards
+          finalTournamentCount={finalTournamentCount}
+          submittedForFinalCount={submittedForFinal.length}
+          scoredPicksCount={scoredPicks.length}
+          cutsMissedCount={cutsMissed.length}
+          bestPickPoints={bestPick?.points_earned ?? null}
+          bestPickGolferName={bestPick?.golfer.name}
+          avgEarnings={avgEarnings}
+        />
+      </SeasonTotalCard>
 
-      {/* Stats grid */}
-      <PicksStatCards
-        finalTournamentCount={finalTournamentCount}
-        submittedForFinalCount={submittedForFinal.length}
-        scoredPicksCount={scoredPicks.length}
-        cutsMissedCount={cutsMissed.length}
-        bestPickPoints={bestPick?.points_earned ?? null}
-        bestPickGolferName={bestPick?.golfer.name}
-        avgEarnings={avgEarnings}
-      />
+      {leagueTournaments?.some((t) => t.status === "in_progress" || t.status === "completed") && (
+        <p className="text-sm text-gray-600">Select a tournament to see its leaderboard.</p>
+      )}
 
       {/* Picks table */}
       <PicksTable
@@ -284,14 +253,8 @@ export function Picks() {
         playoffTournamentIds={playoffTournamentIds}
         playoffPicksByTournamentId={playoffPicksByTournamentId}
         otherMemberPlayoffMap={otherMemberPlayoffMap}
-        completedTournaments={completedTournaments}
         myPod={myPod}
       />
-      {leagueTournaments?.some((t) => t.status === "in_progress" || t.status === "completed") && (
-        <p className="text-xs text-gray-400 text-center">
-          Click a tournament to view leaderboard
-        </p>
-      )}
     </div>
   );
 }

@@ -1,12 +1,11 @@
 /**
  * PlayoffPreferenceEditor — reusable ranked preference list editor.
  *
- * Extracted from PlayoffDraft.tsx so it can be used both on the dedicated
- * per-pod draft page AND inline in MakePick during a playoff week.
+ * Used by MakePick during a playoff week. The page around it has the title.
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { BUTTON, CARD, FOCUS_INSET, MENU_ITEM, SECTION_TITLE } from "../styles";
+import { BUTTON, CARD, FOCUS_INSET, MENU_ITEM } from "../styles";
 import { ClearableInput } from "./ClearableInput";
 import { useTournamentField, useAllGolfers } from "../hooks/usePick";
 import { useSubmitPreferences } from "../hooks/usePlayoff";
@@ -21,13 +20,12 @@ interface PlayoffPreferenceEditorProps {
   picksPerRound?: number;
   requiredCount?: number;   // pod_size * picks_per_round — exact number to submit
   deadline?: string;        // ISO datetime; preferences lock when this moment passes
-  onSaveSuccess?: (count: number, wasUpdate: boolean) => void;
+  onSaveSuccess?: () => void;
   isTeamEvent?: boolean;
 }
 
 export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
   const { leagueId, podId, tournamentId, currentPreferences, picksPerRound, requiredCount, deadline, onSaveSuccess, isTeamEvent = false } = props;
-  const hadExistingPreferences = currentPreferences.length > 0;
 
   // Preferences are locked once the first R1 tee time has passed.
   const isWindowClosed = deadline ? new Date() >= new Date(deadline) : false;
@@ -146,7 +144,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
     submit.mutate(ranked, {
       onSuccess: () => {
         setSaveSuccess(true);
-        onSaveSuccess?.(ranked.length, hadExistingPreferences);
+        onSaveSuccess?.();
       },
       onError: (e) =>
         setSaveError(
@@ -179,10 +177,10 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
         </div>
       )}
       <div className="space-y-1">
-        <h2 className={SECTION_TITLE}>Rank your golfers</h2>
         {requiredCount !== undefined ? (
           <p className="text-sm text-gray-600">
-            Rank exactly <span className="font-semibold text-gray-900">{requiredCount} golfers</span> in order, enough to cover all picks if earlier choices are taken.
+            Rank exactly <span className="font-semibold text-gray-900">{requiredCount} golfers</span> in order.
+            {picksPerRound !== undefined && ` You get ${picksPerRound} this round, so the rest are backups.`}
           </p>
         ) : picksPerRound !== undefined && (
           <p className="text-sm text-gray-600">
@@ -198,7 +196,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
       {ranked.length > 0 ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-gray-900">Your ranked list</h3>
+            <h2 className="text-sm font-semibold text-gray-900">Your ranked list</h2>
             {requiredCount !== undefined && (
               <span className={`text-sm font-semibold tabular-nums ${ranked.length === requiredCount ? "text-green-800" : "text-amber-800"}`}>
                 {ranked.length}/{requiredCount}
@@ -227,7 +225,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
                     disabled={idx === 0}
                     className={`w-9 sm:w-11 h-11 flex items-center justify-center text-gray-600 hover:text-gray-900 disabled:opacity-30 rounded-lg hover:bg-gray-200 transition-colors ${FOCUS_INSET}`}
                     title="Move up"
-                    aria-label="Move up"
+                    aria-label={`Move ${displayName[id] ?? "golfer"} up`}
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" />
@@ -238,7 +236,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
                     disabled={idx === ranked.length - 1}
                     className={`w-9 sm:w-11 h-11 flex items-center justify-center text-gray-600 hover:text-gray-900 disabled:opacity-30 rounded-lg hover:bg-gray-200 transition-colors ${FOCUS_INSET}`}
                     title="Move down"
-                    aria-label="Move down"
+                    aria-label={`Move ${displayName[id] ?? "golfer"} down`}
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
@@ -248,7 +246,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
                     onClick={() => removeGolfer(id)}
                     className={`w-9 sm:w-11 h-11 flex items-center justify-center text-red-700 rounded-lg hover:bg-red-50 transition-colors ${FOCUS_INSET}`}
                     title="Remove"
-                    aria-label="Remove golfer"
+                    aria-label={`Remove ${displayName[id] ?? "golfer"}`}
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -272,7 +270,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
         >
           {submit.isPending ? "Saving…" : "Save rankings"}
         </button>
-        {requiredCount !== undefined && ranked.length !== requiredCount && ranked.length > 0 && (
+        {!isWindowClosed && requiredCount !== undefined && ranked.length !== requiredCount && ranked.length > 0 && (
           <span className="text-sm text-amber-800">
             {ranked.length < requiredCount
               ? `Add ${requiredCount - ranked.length} more`
@@ -292,9 +290,10 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
 
       {/* Search & add — hidden once the preference window has closed */}
       {!isWindowClosed && <div className="space-y-2 border-t border-gray-200 pt-5">
-        <h3 className="text-sm font-semibold text-gray-900">Add golfers</h3>
+        <h2 className="text-sm font-semibold text-gray-900">Add golfers</h2>
         <ClearableInput
-          placeholder="Search tournament field…"
+          placeholder="Search golfers…"
+          aria-label="Search golfers"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onClear={() => setSearch("")}

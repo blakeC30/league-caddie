@@ -16,6 +16,7 @@ import { GolferAvatar } from "../components/GolferAvatar";
 import { useBracket, usePlayoffConfig, useMyPlayoffPod, useMyPlayoffPicks } from "../hooks/usePlayoff";
 import { DashboardSkeleton, SkeletonStandingsTable } from "../components/Skeleton";
 import type { LeagueTournamentOut } from "../api/endpoints";
+import { PlanRequired } from "../components/PlanRequired";
 import { StandingsTr } from "../components/leaderboard/StandingsTr";
 import { FOCUS, FOCUS_ON_GREEN, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
@@ -116,27 +117,7 @@ export function Dashboard() {
 
   // Purchase gate — show before main content if no League Plan
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-        <Icon name="lock" className="w-8 h-8 mb-4 text-amber-700" />
-        <h2 className="text-2xl font-semibold text-gray-900 mb-3">League Plan required</h2>
-        <p className="text-gray-600 max-w-sm mb-8">
-          {isManager
-            ? "This league needs an active League Plan to access features. Purchase one to get started."
-            : "Your league manager needs to purchase a League Plan to unlock all features."}
-        </p>
-        {isManager ? (
-          <Link
-            to={`/leagues/${leagueId}/manage`}
-            className={`inline-flex items-center min-h-11 bg-green-800 hover:bg-green-900 text-white font-semibold px-6 rounded-lg transition-colors ${FOCUS}`}
-          >
-            Manage &amp; purchase
-          </Link>
-        ) : (
-          <p className="text-sm text-gray-600">Contact your league manager to activate this league.</p>
-        )}
-      </div>
-    );
+    return <PlanRequired leagueId={leagueId!} isManager={isManager} />;
   }
 
   // The "active" tournament is any in_progress one, or the nearest upcoming scheduled

@@ -38,7 +38,9 @@ export function GolferCard({ golfer, selected, alreadyUsed, alreadyTeedOff, onCl
       aria-pressed={disabled ? undefined : !!selected}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={(e) => {
-        if (!disabled && (e.key === "Enter" || e.key === " ")) onClick?.();
+        if (disabled || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault(); // Space would also scroll the page
+        onClick?.();
       }}
     >
       <GolferAvatar

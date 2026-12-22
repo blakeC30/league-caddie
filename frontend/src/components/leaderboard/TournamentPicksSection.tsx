@@ -368,8 +368,8 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
               userId: m.user_id,
               displayName: m.display_name,
               golferName: null,
-              earningsUsd: noPickPenalty !== 0 ? -noPickPenalty : null,
-              pointsEarned: noPickPenalty !== 0 ? -noPickPenalty : null,
+              earningsUsd: noPickPenalty || null,
+              pointsEarned: noPickPenalty || null, // stored negative, so these rows sort below every pick
             }));
 
             const allRows = [...pickRows, ...noPickRows];
@@ -417,7 +417,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                     </span>
                     <br />
                     <span className="text-green-800 text-xs font-medium whitespace-nowrap">
-                      {`${Math.round(row.pointsEarned).toLocaleString()} pts`}
+                      {`$${Math.round(row.pointsEarned).toLocaleString()} points`}
                     </span>
                   </div>
                 );
@@ -457,7 +457,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                 <table className="min-w-full text-sm">
                   <thead className={TABLE_HEAD}>
                     <tr>
-                      <th className="px-4 text-left">
+                      <th className="px-2.5 sm:px-4 text-left">
                         <SortButton
                           label="Member"
                           onGreen
@@ -466,7 +466,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                           onClick={() => handleSort("member")}
                         />
                       </th>
-                      <th className="px-4 text-left">
+                      <th className="px-2.5 sm:px-4 text-left">
                         <SortButton
                           label="Golfer"
                           onGreen
@@ -475,9 +475,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                           onClick={() => handleSort("golfer")}
                         />
                       </th>
-                      <th className="px-4 py-1 text-right">
+                      <th className="px-2.5 sm:px-4 py-1 text-right">
                         <SortButton
-                          label={showMultiplier ? `Earnings / Points (×${multiplier})` : "Earnings"}
+                          label={showMultiplier ? `Prize money, ${multiplier}× points` : "Prize money"}
                           onGreen
                           active={sortField === "earnings"}
                           dir={sortDir}
@@ -490,7 +490,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                   <tbody>
                     {allRows.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6 text-gray-600">
+                        <td colSpan={3} className="px-2.5 sm:px-4 py-6 text-gray-600">
                           Nobody made a pick for this tournament.
                         </td>
                       </tr>
@@ -508,17 +508,17 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                                 : "bg-gray-50"
                             }`}
                           >
-                            <td className="px-4 py-3 font-medium text-gray-900">
+                            <td className="px-2.5 sm:px-4 py-3 font-medium text-gray-900">
                               {row.displayName}
                             </td>
-                            <td className="px-4 py-3 text-gray-600">
+                            <td className="px-2.5 sm:px-4 py-3 text-gray-600">
                               {isNoPick ? (
                                 <span className="text-red-700">No pick</span>
                               ) : (
                                 row.golferName
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td className="px-2.5 sm:px-4 py-3 text-right tabular-nums">
                               {renderEarningsCell(row)}
                             </td>
                           </tr>

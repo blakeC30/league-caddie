@@ -31,7 +31,6 @@ export interface PicksTableProps {
   playoffTournamentIds: Set<string>;
   playoffPicksByTournamentId: Map<string, PlayoffTournamentPickOut>;
   otherMemberPlayoffMap: Map<string, OtherPlayoffEntry>;
-  completedTournaments?: LeagueTournamentOut[]; // no longer used; remove here and in Picks.tsx
   myPod: MyPlayoffPodOut | undefined;
 }
 
@@ -140,26 +139,30 @@ export function PicksTable({
   );
 
   if (historyRows.length === 0) {
-    if (seasonOver) {
-      return (
-        <div className="space-y-2">
-          {/* Keep the tabs on "Upcoming" so the user can switch back */}
-          {statusFilter === "upcoming" && filterTabs}
-          <div className={CARD}>
-            <p className="font-semibold text-gray-900">Season complete</p>
-            <p className="mt-1 text-sm text-gray-600">Every tournament in this league has been played.</p>
-          </div>
-        </div>
-      );
-    }
-
     return (
-      <div className={CARD}>
-        <p className="font-semibold text-gray-900">No picks yet</p>
-        <p className="mt-1 mb-4 text-sm text-gray-600">Your picks and points will show here.</p>
-        <Link to={`/leagues/${leagueId}/pick`} className={BUTTON}>
-          Make pick
-        </Link>
+      <div className="space-y-2">
+        {/* Keep the tabs so the user can switch back */}
+        {statusFilter !== "default" && filterTabs}
+        <div className={CARD}>
+          {seasonOver || statusFilter === "upcoming" ? (
+            <>
+              <p className="font-semibold text-gray-900">{seasonOver ? "Season complete" : "Nothing coming up"}</p>
+              <p className="mt-1 text-sm text-gray-600">
+                {seasonOver
+                  ? "Every tournament in this league has been played."
+                  : "There are no more tournaments on the schedule after this one."}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold text-gray-900">No picks yet</p>
+              <p className="mt-1 mb-4 text-sm text-gray-600">Your picks and points will show here.</p>
+              <Link to={`/leagues/${leagueId}/pick`} className={BUTTON}>
+                Make pick
+              </Link>
+            </>
+          )}
+        </div>
       </div>
     );
   }
@@ -217,7 +220,7 @@ export function PicksTable({
           const rowContent = (
             <>
               <div className="space-y-0.5 min-w-0 flex-1">
-                <p className="font-medium text-gray-900 text-sm sm:text-base">{fmtTournamentName(tournament.name)}</p>
+                <p className="font-medium text-gray-900 text-sm sm:text-base first-letter:uppercase">{fmtTournamentName(tournament.name)}</p>
                 <TournamentBadgePills tournament={tournament} isPlayoff={isPlayoffTournament} />
                 <TournamentBadgeDates tournament={tournament} />
               </div>
