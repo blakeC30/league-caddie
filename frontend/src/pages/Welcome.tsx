@@ -14,7 +14,7 @@ import { FlagIcon } from "../components/FlagIcon";
 import { PlayoffBracketCard } from "../components/PlayoffBracketCard";
 import { PickBarChart } from "../components/leaderboard/PickBarChart";
 import { authApi, usersApi, type GolferPickGroup, type PlayoffPodOut } from "../api/endpoints";
-import { FOCUS_ON_GREEN, TABLE_HEAD } from "../styles";
+import { BUTTON as APP_BUTTON, BUTTON_DANGER, CARD, FOCUS_ON_GREEN, SECTION_TITLE, TABLE_HEAD } from "../styles";
 import { formatPoints, rankClass } from "../utils";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-900";
@@ -296,17 +296,17 @@ function ExamplePickList() {
 /** Mirrors the Manage League join requests panel. */
 function ExampleJoinRequests() {
   return (
-    <div className="bg-white rounded-2xl border border-amber-300 p-5 sm:p-6 space-y-4">
-      <p className="text-base font-semibold text-gray-900">
-        Join Requests
-        <span className="ml-2 text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">{EXAMPLE.joinRequests.length}</span>
+    <div className={`${CARD} space-y-4`}>
+      <p className={SECTION_TITLE}>
+        Join requests
+        <span className="ml-2 inline-block text-sm font-semibold bg-amber-100 text-amber-900 px-2 rounded-full tabular-nums">{EXAMPLE.joinRequests.length}</span>
       </p>
-      <div className="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100">
+      <div className="border-t border-gray-200 divide-y divide-gray-200">
         {EXAMPLE.joinRequests.map((name) => (
-          <div key={name} className="flex items-center gap-3 px-4 py-3">
-            <p className="flex-1 text-sm font-semibold text-gray-900">{name}</p>
-            <span className="text-xs font-semibold text-green-800 bg-green-100 px-3 py-1.5 rounded-lg">Approve</span>
-            <span className="text-xs font-medium text-red-700">Deny</span>
+          <div key={name} className="flex items-center gap-2 py-3">
+            <p className="flex-1 min-w-0 text-sm font-semibold text-gray-900">{name}</p>
+            <span className={APP_BUTTON}>Approve</span>
+            <span className={BUTTON_DANGER}>Deny</span>
           </div>
         ))}
       </div>

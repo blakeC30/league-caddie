@@ -6,8 +6,18 @@ import {
   useRevisePlayoffPick,
   useAdminCreatePlayoffPick,
 } from "../../hooks/usePlayoff";
-import { REQUIRED_ROUNDS } from "./constants";
-import { DropdownSelect, LockedBadge, SectionIcon, type ConfirmModalState } from "./shared";
+import { BUTTON, BUTTON_SECONDARY, CARD, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { fmtTournamentName } from "../../utils";
+import { choiceClass, REQUIRED_ROUNDS } from "./constants";
+import { DropdownSelect, type ConfirmModalState } from "./shared";
+
+type DraftStyle = PlayoffConfigOut["draft_style"];
+
+const DRAFT_STYLES: Record<DraftStyle, { label: string; description: string }> = {
+  snake: { label: "Snake", description: "Order reverses each time" },
+  linear: { label: "Linear", description: "Same order each time" },
+  top_seed_priority: { label: "Top seed priority", description: "Highest seed always picks first" },
+};
 
 export interface PlayoffConfigSectionProps {
   leagueId: string;
@@ -43,7 +53,7 @@ export function PlayoffConfigSection({
 
   const [playoffEditing, setPlayoffEditing] = useState(false);
   const [playoffSize, setPlayoffSize] = useState(0);
-  const [draftStyle, setDraftStyle] = useState<"snake" | "linear" | "top_seed_priority">("snake");
+  const [draftStyle, setDraftStyle] = useState<DraftStyle>("snake");
   const [picksPerRound, setPicksPerRound] = useState<number[]>([]);
   const [playoffSaved, setPlayoffSaved] = useState(false);
   const [playoffSaveError, setPlayoffSaveError] = useState("");
@@ -60,7 +70,7 @@ export function PlayoffConfigSection({
   useEffect(() => {
     if (playoffConfig && !playoffInitializedRef.current) {
       setPlayoffSize(playoffConfig.playoff_size);
-      setDraftStyle(playoffConfig.draft_style as "snake" | "linear" | "top_seed_priority");
+      setDraftStyle(playoffConfig.draft_style);
       setPicksPerRound(playoffConfig.picks_per_round);
       playoffInitializedRef.current = true;
     }
@@ -90,7 +100,7 @@ export function PlayoffConfigSection({
   function handleCancelPlayoff() {
     if (playoffConfig) {
       setPlayoffSize(playoffConfig.playoff_size);
-      setDraftStyle(playoffConfig.draft_style as "snake" | "linear" | "top_seed_priority");
+      setDraftStyle(playoffConfig.draft_style);
       setPicksPerRound(playoffConfig.picks_per_round);
     } else {
       setPlayoffSize(0);
@@ -109,7 +119,7 @@ export function PlayoffConfigSection({
           await updatePlayoffConfig.mutateAsync({ playoff_size: 0 });
         } catch (e) {
           const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-          setPlayoffSaveError(msg ?? "Failed to save playoff settings.");
+          setPlayoffSaveError(msg ?? "The playoff settings weren't saved. Try again.");
           return;
         }
       }
@@ -118,7 +128,7 @@ export function PlayoffConfigSection({
     }
     if ((!playoffConfig || playoffConfig.status === "pending") && eligibleFutureTournaments < requiredPlayoffTournaments) {
       setPlayoffSaveError(
-        `Schedule needs ${requiredPlayoffTournaments} future tournament(s) for a ${playoffSize}-member bracket; ${eligibleFutureTournaments} available.`
+        `${playoffSize} members need ${requiredPlayoffTournaments} upcoming tournament${requiredPlayoffTournaments !== 1 ? "s" : ""}. Your schedule has ${eligibleFutureTournaments}. Add more to the schedule first.`
       );
       return;
     }
@@ -142,7 +152,7 @@ export function PlayoffConfigSection({
       setPlayoffEditing(false);
     } catch (e) {
       const msg = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setPlayoffSaveError(msg ?? "Failed to save playoff settings.");
+      setPlayoffSaveError(msg ?? "The playoff settings weren't saved. Try again.");
     }
   }
 
@@ -269,314 +279,266 @@ export function PlayoffConfigSection({
     poSavedTimerRef.current = setTimeout(() => setPoReviseSaved(false), 4000);
   }
 
+  const beforeStart = !playoffConfig || playoffConfig.status === "pending";
+  const saving = createPlayoffConfig.isPending || updatePlayoffConfig.isPending;
+  const alreadyOn = (playoffConfig?.playoff_size ?? 0) > 0;
+  const row = `flex gap-2 sm:gap-4 py-3 ${playoffEditing ? "flex-col sm:flex-row" : "justify-between sm:justify-start"}`;
+  const savingPick = revisePlayoffPick.isPending || adminCreatePlayoffPick.isPending;
+
   return (
-    <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <SectionIcon>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 18.75h-9m9 0a3 3 0 0 1 3 3h-15a3 3 0 0 1 3-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 0 1-.982-3.172M9.497 14.25a7.454 7.454 0 0 0 .981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 0 0 7.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 0 0 2.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 0 1 2.916.52 6.003 6.003 0 0 1-5.395 4.972m0 0a6.726 6.726 0 0 1-2.749 1.35m0 0a6.772 6.772 0 0 1-3.044 0" />
-            </svg>
-          </SectionIcon>
-          <h2 className="text-base font-bold text-gray-900">Playoff</h2>
+    <section className={`${CARD} space-y-4`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className={SECTION_TITLE}>Playoffs</h2>
+          <p className="text-sm text-gray-600">
+            The top of the standings play off in a bracket. The last tournaments on your schedule become the rounds.
+          </p>
         </div>
-        {!playoffEditing && playoffFullyLocked ? (
-          <span className="relative group text-xs font-semibold text-gray-400 flex items-center gap-1 cursor-default">
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-            </svg>
-            Locked
-            <span className="pointer-events-none absolute top-full right-0 mt-2 hidden group-hover:block whitespace-nowrap rounded-lg bg-gray-800 px-2.5 py-1.5 text-xs text-white z-20 shadow-lg font-normal">
-              All rounds have started — there are no remaining settings to configure
-            </span>
-          </span>
-        ) : !playoffEditing && (playoffConfig || playoffConfigNotFound) && (
+        {!playoffEditing && !playoffFullyLocked && (playoffConfig || playoffConfigNotFound) && (
           <button
+            type="button"
+            aria-label="Edit playoffs"
             onClick={() => { setPlayoffEditing(true); setPlayoffSaved(false); }}
-            className="text-sm font-semibold text-green-700 hover:text-green-900 transition-colors"
+            className={`${TEXT_LINK} -mt-2`}
           >
             Edit
           </button>
         )}
       </div>
-      <p className="text-sm text-gray-500">
-        Configure the bracket size and picks per round. The final scheduled tournaments in your season will automatically serve as playoff rounds.
-      </p>
 
-      {/* Playoff tournament count advisory */}
-      {playoffSize > 0 && (playoffEditing || playoffConfig) && playoffConfig?.status !== "active" && eligibleFutureTournaments < requiredPlayoffTournaments && (
-        <div className="text-sm px-4 py-2.5 rounded-xl border bg-amber-50 border-amber-200 text-amber-700">
-          A <strong>{playoffSize}-member</strong> bracket needs{" "}
-          <strong>{requiredPlayoffTournaments}</strong> future tournament{requiredPlayoffTournaments !== 1 ? "s" : ""} —{" "}
-          your schedule has <strong>{eligibleFutureTournaments}</strong> eligible. Add more future tournaments to the schedule above.
-        </div>
+      {!playoffEditing && playoffFullyLocked && (
+        <p className="text-sm text-gray-600">Locked. Every round has started, so there is nothing left to change.</p>
       )}
 
       {/* Schedule-lock warning */}
-      {playoffEditing && playoffSize > 0 && (
-        <div className="text-sm px-4 py-2.5 rounded-xl border bg-amber-50 border-amber-300 text-amber-800 space-y-1">
-          <p className="font-semibold">{"⚠"} Important — review your schedule before enabling playoffs</p>
-          <p>Once the first playoff round opens for picks, your tournament schedule is <strong>permanently locked</strong>. No tournaments can be added or removed after that point. If your schedule is incomplete, your season will end earlier than intended and <strong>this cannot be undone</strong>.</p>
-        </div>
+      {playoffEditing && playoffSize > 0 && beforeStart && (
+        <p className="text-sm px-4 py-3 rounded-lg bg-amber-50 text-amber-900">
+          Check your schedule first. When picks open for the first playoff round, the schedule locks for the rest of the season.
+        </p>
       )}
 
-      {/* Settings grid */}
-      <div className="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100">
-        {/* Playoff size */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 py-3">
-          <span className="text-sm text-gray-500 sm:w-44 flex-shrink-0">Playoff size</span>
-          {playoffEditing && (!playoffConfig || playoffConfig.status === "pending") ? (
-            <div className="flex gap-1.5 flex-wrap">
-              {[0, 2, 4, 8, 16, 32].map((size) => {
-                const tooLarge = size > 0 && size > approvedCount && approvedCount > 0;
-                return (
-                <button
-                  key={size}
-                  type="button"
-                  disabled={tooLarge}
-                  title={tooLarge ? `League only has ${approvedCount} approved member(s)` : undefined}
-                  onClick={() => handlePlayoffSizeChange(size)}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    playoffSize === size ? "bg-green-800 text-white" : "bg-gray-200 text-gray-600 hover:bg-gray-300"
-                  }`}
-                >
-                  {size === 0 ? "No playoff" : `${size} members`}
-                </button>
-                );
-              })}
-            </div>
-          ) : (
-            <span className="flex items-center text-sm font-medium text-gray-900">
-              {playoffSize === 0 ? "No playoff" : `${playoffSize} members`}
-              {playoffEditing && <LockedBadge tooltip="Playoff size cannot be changed after the playoffs start" />}
-            </span>
-          )}
-        </div>
-
-        {/* Draft style */}
-        {playoffSize > 0 && <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 px-4 py-3">
-          <span className="text-sm text-gray-500 sm:w-44 flex-shrink-0 sm:pt-0.5">Draft style</span>
-          {playoffEditing && (!playoffConfig || playoffConfig.status === "pending") ? (
-            <div className="flex flex-col gap-1.5">
-              {(["snake", "linear", "top_seed_priority"] as const).map((style) => {
-                const labels: Record<string, string> = {
-                  snake: "Snake",
-                  linear: "Linear",
-                  top_seed_priority: "Top seed priority",
-                };
-                const descs: Record<string, string> = {
-                  snake: "Draft order reverses each round",
-                  linear: "Same order every round",
-                  top_seed_priority: "Highest seed always picks first",
-                };
-                return (
-                  <label key={style} className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="draftStyle"
-                      value={style}
-                      checked={draftStyle === style}
-                      onChange={() => { setDraftStyle(style); setPlayoffSaved(false); }}
-                      className="mt-0.5 accent-green-700"
-                    />
-                    <span className="text-sm">
-                      <span className="font-medium text-gray-800">{labels[style]}</span>
-                      <span className="text-gray-400 ml-1.5">{descs[style]}</span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          ) : (
-            <span className="flex items-center text-sm font-medium text-gray-900">
-              {{ snake: "Snake", linear: "Linear", top_seed_priority: "Top seed priority" }[draftStyle] ?? draftStyle}
-              {playoffEditing && <LockedBadge tooltip="Draft style cannot be changed after the playoffs start" />}
-            </span>
-          )}
-        </div>}
-
-        {/* Per-round picks */}
-        {playoffSize > 0 && picksPerRound.map((picks, i) => (
-          <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-4 py-3">
-            <span className="text-sm text-gray-500 sm:w-44 flex-shrink-0">Round {i + 1} picks / member</span>
-            {playoffEditing && (!playoffConfig || playoffConfig.status === "pending" || bracket?.rounds[i]?.status === "pending") ? (
-              <div className="flex gap-1.5">
-                {[1, 2].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => {
-                      setPicksPerRound((prev) => prev.map((v, j) => j === i ? n : v));
-                      setPlayoffSaved(false);
-                    }}
-                    className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors ${
-                      picks === n ? "bg-green-800 text-white" : "bg-gray-200 text-gray-600 hover:bg-gray-300"
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
+      {!playoffEditing && playoffSize === 0 ? (
+        (playoffConfig || playoffConfigNotFound) && (
+          <p className="text-sm text-gray-900">No playoffs set up. The highest season total wins.</p>
+        )
+      ) : (
+        <div className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
+          {/* Playoff size */}
+          <div className={row}>
+            <span className="text-gray-600 sm:w-52 shrink-0">Members in the playoffs</span>
+            {playoffEditing && beforeStart ? (
+              <div className="space-y-2">
+                <div className="flex gap-2 flex-wrap">
+                  {[0, 2, 4, 8, 16, 32].map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      disabled={size > approvedCount && approvedCount > 0}
+                      aria-pressed={playoffSize === size}
+                      onClick={() => handlePlayoffSizeChange(size)}
+                      className={choiceClass(playoffSize === size)}
+                    >
+                      {size === 0 ? "No playoffs" : size}
+                    </button>
+                  ))}
+                </div>
+                {approvedCount > 0 && approvedCount < 32 && (
+                  <p className="text-gray-600">Your league has {approvedCount} member{approvedCount !== 1 ? "s" : ""}, so bigger brackets are off.</p>
+                )}
               </div>
             ) : (
-              <span className="flex items-center text-sm font-medium text-gray-900">
-                {picks}
-                {playoffEditing && <LockedBadge tooltip={`Round ${i + 1}'s draft window has opened — picks per member can no longer be changed`} />}
-              </span>
+              <div>
+                <p className="font-medium text-gray-900">{playoffSize === 0 ? "No playoffs" : playoffSize}</p>
+                {playoffEditing && <p className="text-gray-600">Can't change once the playoffs have started.</p>}
+              </div>
             )}
           </div>
-        ))}
-      </div>
 
-      {/* No config yet */}
-      {!playoffConfig && playoffConfigNotFound && !playoffEditing && (
-        <p className="text-sm text-gray-400">No playoff configured yet. Click Edit to set up.</p>
+          {/* Draft order */}
+          {playoffSize > 0 && (
+            <div className={row}>
+              <span className="text-gray-600 sm:w-52 shrink-0">Draft order</span>
+              {playoffEditing && beforeStart ? (
+                <div role="radiogroup" aria-label="Draft order">
+                  {(Object.keys(DRAFT_STYLES) as DraftStyle[]).map((style) => (
+                    <label key={style} className="flex items-center gap-3 min-h-11 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="draftStyle"
+                        value={style}
+                        checked={draftStyle === style}
+                        onChange={() => { setDraftStyle(style); setPlayoffSaved(false); }}
+                        className="h-5 w-5 shrink-0 accent-green-800"
+                      />
+                      <span>
+                        <span className="block font-medium text-gray-900">{DRAFT_STYLES[style].label}</span>
+                        <span className="block text-gray-600">{DRAFT_STYLES[style].description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <div>
+                  <p className="font-medium text-gray-900">{DRAFT_STYLES[draftStyle].label}</p>
+                  {playoffEditing && <p className="text-gray-600">Can't change once the playoffs have started.</p>}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Golfers per round */}
+          {playoffSize > 0 && picksPerRound.map((picks, i) => (
+            <div key={i} className={row}>
+              <span className="text-gray-600 sm:w-52 shrink-0">Golfers each, round {i + 1}</span>
+              {playoffEditing && (beforeStart || bracket?.rounds[i]?.status === "pending") ? (
+                <div className="flex gap-2">
+                  {[1, 2].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-label={`${n} in round ${i + 1}`}
+                      aria-pressed={picks === n}
+                      onClick={() => {
+                        setPicksPerRound((prev) => prev.map((v, j) => j === i ? n : v));
+                        setPlayoffSaved(false);
+                      }}
+                      className={choiceClass(picks === n)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div>
+                  <p className="font-medium text-gray-900">{picks}</p>
+                  {playoffEditing && <p className="text-gray-600">Can't change once rankings have opened for this round.</p>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
-      {/* Save / Cancel / Success */}
+      {/* Too few tournaments */}
+      {playoffSize > 0 && (playoffEditing || playoffConfig) && playoffConfig?.status !== "active" && eligibleFutureTournaments < requiredPlayoffTournaments && (
+        <p className="text-sm px-4 py-3 rounded-lg bg-amber-50 text-amber-900">
+          {playoffSize} members need {requiredPlayoffTournaments} upcoming tournament{requiredPlayoffTournaments !== 1 ? "s" : ""}.
+          Your schedule has {eligibleFutureTournaments}. Add more to the schedule first.
+        </p>
+      )}
+
+      {playoffSaveError && <p role="alert" className="text-sm text-red-700">{playoffSaveError}</p>}
       {playoffEditing && (
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3">
           <button
+            type="button"
             onClick={() => {
-              const needsConfirm = playoffSize > 0 && (!playoffConfig || playoffConfig.status === "pending");
-              if (needsConfirm) {
+              if (playoffSize > 0 && beforeStart) {
                 onConfirm({
-                  title: "Enable playoff bracket?",
-                  message: "Once the first playoff round opens for picks, your tournament schedule will be permanently locked — no tournaments can be added or removed. Make sure your schedule is complete before proceeding.",
-                  confirmLabel: "Enable playoffs",
+                  title: alreadyOn ? "Save playoff settings?" : "Turn on playoffs?",
+                  message: "When picks open for the first playoff round, the schedule locks for the rest of the season. Make sure every tournament you want is on it.",
+                  confirmLabel: alreadyOn ? "Save settings" : "Turn on playoffs",
                   onConfirm: handleSavePlayoff,
                 });
               } else {
                 handleSavePlayoff();
               }
             }}
-            disabled={createPlayoffConfig.isPending || updatePlayoffConfig.isPending || (playoffConfig?.status !== "active" && playoffSize > 0 && eligibleFutureTournaments < requiredPlayoffTournaments)}
-            className="bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-sm transition-colors"
+            disabled={saving || (playoffConfig?.status !== "active" && playoffSize > 0 && eligibleFutureTournaments < requiredPlayoffTournaments)}
+            className={BUTTON}
           >
-            {(createPlayoffConfig.isPending || updatePlayoffConfig.isPending) ? "Saving…" : "Save Playoff Settings"}
+            {saving ? "Saving…" : "Save playoff settings"}
           </button>
-          <button
-            onClick={handleCancelPlayoff}
-            className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
-          >
+          <button type="button" onClick={handleCancelPlayoff} className={BUTTON_SECONDARY}>
             Cancel
           </button>
         </div>
       )}
       {playoffSaved && !playoffEditing && (
-        <div className="flex items-center gap-1.5 text-sm text-green-700 font-medium pt-1">
-          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-          </svg>
-          Playoff settings saved.
-        </div>
+        <p role="status" className="text-sm font-medium text-green-800">Playoff settings saved.</p>
       )}
-      {playoffSaveError && <p className="text-xs text-red-600">{playoffSaveError}</p>}
 
-      {/* Revise Playoff Pick — shown once bracket is seeded */}
+      {/* Correct a playoff pick — shown once the bracket is seeded */}
       {playoffConfig?.status === "active" && (
-        <div className="pt-2 border-t border-gray-100 space-y-4">
-          <div>
-            <p className="text-sm font-semibold text-gray-700">Revise Playoff Pick</p>
-            <p className="text-xs text-gray-400 mt-0.5">Override a member's pick while a playoff tournament is in progress.</p>
+        <div className="pt-4 border-t border-gray-200 space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold text-gray-900">Correct a playoff pick</h3>
+            <p className="text-sm text-gray-600">You can do this while a playoff tournament is being played.</p>
           </div>
 
-          {poInProgressRound ? (
+          {poInProgressRound && (
             <>
-              {/* Round context label */}
-              <div className="flex items-center gap-2 text-sm text-gray-600">
-                <span className="font-medium text-gray-900">Round {poInProgressRound.round_number}</span>
-                {poInProgressRound.tournament_name && (
-                  <><span className="text-gray-300">{"—"}</span><span>{poInProgressRound.tournament_name}</span></>
-                )}
-                <span className="rounded-full bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5">Live</span>
-              </div>
+              <p className="text-sm font-medium text-gray-900">
+                Round {poInProgressRound.round_number}
+                {poInProgressRound.tournament_name && `, ${fmtTournamentName(poInProgressRound.tournament_name)}`}
+              </p>
 
               <div className="grid sm:grid-cols-3 gap-3">
-                {/* Member */}
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Member</label>
-                  <DropdownSelect
-                    value={poReviseUserId ?? ""}
-                    onChange={(val) => setPoReviseUserId(val || null)}
-                    placeholder="Select member…"
-                    options={poReviseMembers.map((m) => ({ value: m.userId, label: m.displayName }))}
-                  />
-                </div>
-
-                {/* Pick slot */}
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Pick slot</label>
-                  <DropdownSelect
-                    value={poRevisePickId ?? ""}
-                    onChange={(val) => setPoRevisePickId(val || null)}
-                    placeholder="Select pick…"
-                    options={poRevisePickOptions.map((p, i) => ({
-                      value: p.id,
-                      label: p.golfer_name ? `Pick ${i + 1} — ${p.golfer_name}` : `Pick ${i + 1} — (empty)`,
-                    }))}
-                  />
-                </div>
-
-                {/* Golfer */}
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Golfer</label>
-                  <DropdownSelect
-                    value={poReviseGolferId}
-                    onChange={(val) => { setPoReviseGolferId(val); setPoReviseSaved(false); }}
-                    placeholder="Select golfer…"
-                    disabled={!poRevisePickId || poReviseFieldLoading}
-                    options={[
-                      { value: "none", label: "No pick" },
-                      ...(poReviseField
-                        ?.slice()
-                        .sort((a, b) => a.name.localeCompare(b.name))
-                        .filter((g) => !poTakenGolferIds.has(g.id))
-                        .map((g) => ({ value: g.id, label: g.name })) ?? []),
-                    ]}
-                  />
-                </div>
+                <DropdownSelect
+                  label="Member"
+                  value={poReviseUserId ?? ""}
+                  onChange={(val) => setPoReviseUserId(val || null)}
+                  placeholder="Select member…"
+                  options={poReviseMembers.map((m) => ({ value: m.userId, label: m.displayName }))}
+                />
+                <DropdownSelect
+                  label="Pick"
+                  value={poRevisePickId ?? ""}
+                  onChange={(val) => setPoRevisePickId(val || null)}
+                  placeholder="Select pick…"
+                  disabled={!poReviseUserId}
+                  options={poRevisePickOptions.map((p, i) => ({
+                    value: p.id,
+                    label: `Pick ${i + 1}: ${p.golfer_name ?? "empty"}`,
+                  }))}
+                />
+                <DropdownSelect
+                  label="Golfer"
+                  value={poReviseGolferId}
+                  onChange={(val) => { setPoReviseGolferId(val); setPoReviseSaved(false); }}
+                  placeholder="Select golfer…"
+                  disabled={!poRevisePickId || poReviseFieldLoading}
+                  options={[
+                    { value: "none", label: "No pick" },
+                    ...(poReviseField
+                      ?.slice()
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .filter((g) => !poTakenGolferIds.has(g.id))
+                      .map((g) => ({ value: g.id, label: g.name })) ?? []),
+                  ]}
+                />
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
+                  type="button"
                   onClick={handleSavePoRevisePick}
                   disabled={
                     !poRevisePickId ||
                     (poReviseGolferId === "none" && poRevisePickId.startsWith("new:")) ||
-                    revisePlayoffPick.isPending ||
-                    adminCreatePlayoffPick.isPending ||
+                    savingPick ||
                     (!poRevisePickId?.startsWith("new:") &&
                       poReviseGolferId === (poRevisePickOptions.find((p) => p.id === poRevisePickId)?.golfer_id ?? ""))
                   }
-                  className="bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-sm transition-colors"
+                  className={BUTTON}
                 >
-                  {(revisePlayoffPick.isPending || adminCreatePlayoffPick.isPending) ? "Saving…" : "Save Pick"}
+                  {savingPick ? "Saving…" : "Save pick"}
                 </button>
-                {poReviseSaved && !revisePlayoffPick.isPending && !adminCreatePlayoffPick.isPending && (
-                  <div className="flex items-center gap-1.5 text-sm text-green-700 font-medium">
-                    <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                    </svg>
-                    Pick saved successfully.
-                  </div>
+                {poReviseSaved && !savingPick && (
+                  <p role="status" className="text-sm font-medium text-green-800">Pick saved.</p>
                 )}
                 {(revisePlayoffPick.isError || adminCreatePlayoffPick.isError) && (
-                  <p className="text-sm text-red-600">
+                  <p role="alert" className="text-sm text-red-700">
                     {(revisePlayoffPick.error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail ??
                       (adminCreatePlayoffPick.error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail ??
-                      "Failed to save pick."}
+                      "The pick wasn't saved. Try again."}
                   </p>
                 )}
               </div>
             </>
-          ) : (
-            <p className="text-sm text-gray-400">
-              Picks can only be revised while a playoff tournament is in progress. Check back once the current round's tournament has started.
-            </p>
           )}
         </div>
       )}
-
     </section>
   );
 }

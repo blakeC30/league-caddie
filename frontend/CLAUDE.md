@@ -32,15 +32,15 @@ src/
 │   ├── Register.tsx
 │   ├── ForgotPassword.tsx  # Request password reset email (public)
 │   ├── ResetPassword.tsx   # Set new password via reset token from URL (public)
-│   ├── Leagues.tsx         # Post-login landing — league list + create/join forms
-│   ├── CreateLeague.tsx    # Multi-step league creation wizard (name, schedule, no-pick penalty)
+│   ├── Leagues.tsx         # Post-login landing: league cards, start or join a league
+│   ├── CreateLeague.tsx    # Start a league: name, plan, rules, schedule, then Stripe checkout
 │   ├── Dashboard.tsx       # Per-league home — current tournament, pick status, standings
 │   ├── MakePick.tsx        # Golfer selection form for upcoming tournament
-│   ├── Picks.tsx            # Season pick history + stat cards
+│   ├── Picks.tsx            # Season total board + list of picks
 │   ├── Standings.tsx        # Full standings table with tournament breakdown
 │   ├── ManageLeague.tsx    # Manager panel — invite, settings, members, schedule, playoff config (auto-uses last N future tournaments as playoff rounds)
 │   ├── LeagueRules.tsx     # Read-only rules + league config view (all members) — shows league settings + game rules; playoffs section shown only when enabled
-│   ├── PlayoffBracket.tsx  # Full bracket view + per-pod draft (submission status, preference editor, resolved picks, pod detail modal)
+│   ├── PlayoffBracket.tsx  # Bracket, champion board and match window (rankings are made in MakePick)
 │   ├── TournamentDetail.tsx # Tournament leaderboard with per-round data, pick distribution chart
 │   ├── JoinLeague.tsx      # Invite-link landing page (auth gate + confirm form)
 │   ├── Roster.tsx          # League member roster — display name, first/last name, email, join date
@@ -53,6 +53,7 @@ src/
 │   └── PlatformAdmin.tsx   # Platform admin only — data sync trigger
 ├── components/
 │   ├── Layout.tsx              # Auth-guarded shell — top nav, mobile bottom tab bar, auth gate
+│   ├── AuthCard.tsx            # Green page frame for pages outside Layout (sign-in, join, billing, 404), plus AuthField and AuthError
 │   ├── LeagueCard.tsx          # League card on Leagues page (rank, points, tournament info)
 │   ├── PickForm.tsx            # Golfer selection (used by MakePick)
 │   ├── GolferCard.tsx          # Selectable golfer row inside PickForm
@@ -67,7 +68,9 @@ src/
 │   ├── Spinner.tsx             # Fallback loading spinner (secondary pages)
 │   ├── ErrorBoundary.tsx       # React error boundary wrapper
 │   ├── Toaster.tsx             # Toast notification system
-│   ├── PlayoffBracketCard.tsx  # Pod card used in PlayoffBracket
+│   ├── Modal.tsx              # Window over the page, built on <dialog> (focus, Escape and backdrop close handled)
+│   ├── PlayoffBracketCard.tsx  # Match card on the landing page; PlayoffBracket draws its own MatchCard
+│   ├── PlanRequired.tsx       # Shown instead of a league page while the league has no paid plan
 │   ├── PlayoffPreferenceEditor.tsx # Reusable ranked preference list editor (supports team events)
 │   ├── picks/                  # Pick-related sub-components
 │   │   ├── PicksTable.tsx      # Season pick history cards with sort/filter
@@ -182,7 +185,7 @@ Always use these exact key shapes — mismatches cause stale data:
 |---|---|---|
 | `tee_time` | `string \| null` | ISO datetime string (UTC). `null` when tee times haven't been assigned yet. Used by `MakePick` to compute `teedOffGolferIds` when `tournament.status === "in_progress"`. |
 
-**Teed-off filter pattern** (in `MakePick.tsx`): golfers with a `tee_time` in the past are added to `teedOffGolferIds` and passed to `PickForm` → `GolferCard`. They are kept visible in the list but greyed out with a "Teed off" label — same visual treatment as "Used" golfers, but a different label and flag. The existing golfer's pick is always exempt from both flags so the user can still see their current selection.
+**Teed-off filter pattern** (in `MakePick.tsx`): golfers with a `tee_time` in the past are added to `teedOffGolferIds` and passed to `PickForm` → `GolferCard`. They are hidden from the list. The existing pick is always exempt, so the member can still see their current selection.
 
 ## Auth Pattern
 

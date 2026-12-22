@@ -25,6 +25,8 @@ import {
 import { useAuthStore } from "../store/authStore";
 import { REQUIRED_ROUNDS } from "../components/manage/constants";
 import { type ConfirmModalState } from "../components/manage/shared";
+import { Modal } from "../components/Modal";
+import { BUTTON, BUTTON_SECONDARY, FOCUS, PAGE_TITLE } from "../styles";
 import {
   InviteLinkSection,
   LeagueSettingsSection,
@@ -45,7 +47,7 @@ export function ManageLeague() {
   const { data: league } = useLeague(leagueId!);
 
   useEffect(() => {
-    document.title = "Manage League — League Caddie";
+    document.title = "Manage league — League Caddie";
   }, []);
   const { data: members, isLoading } = useLeagueMembers(leagueId!);
 
@@ -58,7 +60,7 @@ export function ManageLeague() {
   // ---------------------------------------------------------------------------
 
   const { data: allTournaments } = useTournaments();
-  const { data: leagueTournaments } = useLeagueTournaments(leagueId!);
+  const { data: leagueTournaments, isLoading: scheduleLoading } = useLeagueTournaments(leagueId!);
 
   const hasInProgressTournament = (leagueTournaments ?? []).some(
     (t) => t.status === "in_progress"
@@ -161,8 +163,8 @@ export function ManageLeague() {
   // ---------------------------------------------------------------------------
   // Billing data
   // ---------------------------------------------------------------------------
-  const { data: purchase } = useLeaguePurchase(leagueId!);
-  const { data: pricingTiers = [] } = useStripePricing();
+  const { data: purchase, isError: purchaseFailed } = useLeaguePurchase(leagueId!);
+  const { data: pricingTiers, isError: pricingFailed } = useStripePricing();
   const { data: purchaseEvents = [] } = usePurchaseEvents(leagueId!);
 
   // ---------------------------------------------------------------------------
@@ -175,64 +177,65 @@ export function ManageLeague() {
     return <Navigate to={`/leagues/${leagueId}`} replace />;
   }
 
+  // These two move up when they need the manager. The key keeps their state when they move.
+  const joinRequests = (
+    <JoinRequestsSection
+      key="requests"
+      league={league}
+      leagueId={leagueId!}
+      pendingRequests={pendingRequests}
+      onConfirm={setConfirmModal}
+    />
+  );
+  const leaguePlan = (
+    <LeaguePlanSection
+      key="plan"
+      leagueId={leagueId!}
+      purchase={purchase}
+      purchaseFailed={purchaseFailed}
+      pricingTiers={pricingTiers}
+      pricingFailed={pricingFailed}
+      purchaseEvents={purchaseEvents}
+      onConfirm={setConfirmModal}
+    />
+  );
+  const someoneWaiting = !!pendingRequests?.length;
+  const needsPlan = purchase !== undefined && !purchase?.paid_at;
+
   return (
-    <div className="space-y-8">
-      {/* Confirmation modal */}
+    <div className="space-y-6">
       {confirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
-            <h3 className="text-base font-bold text-gray-900">{confirmModal.title}</h3>
-            <p className="text-sm text-gray-600">{confirmModal.message}</p>
-            <div className="flex justify-end gap-3 pt-1">
-              <button
-                onClick={() => setConfirmModal(null)}
-                className="px-5 py-2 text-sm font-semibold rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }}
-                className={`px-5 py-2 text-sm font-semibold rounded-xl text-white transition-colors ${
-                  confirmModal.danger ? "bg-red-600 hover:bg-red-700" : "bg-green-800 hover:bg-green-700"
-                }`}
-              >
-                {confirmModal.confirmLabel}
-              </button>
-            </div>
+        <Modal title={confirmModal.title} onClose={() => setConfirmModal(null)}>
+          <p className="text-sm text-gray-600">{confirmModal.message}</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" onClick={() => setConfirmModal(null)} className={BUTTON_SECONDARY}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }}
+              className={
+                confirmModal.danger
+                  ? `inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`
+                  : BUTTON
+              }
+            >
+              {confirmModal.confirmLabel}
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
 
-      {/* Page header */}
       <div className="space-y-1">
-        <p className="text-xs font-bold uppercase tracking-[0.15em] text-green-700">
-          Manager Panel
-        </p>
-        <h1 className="text-3xl font-bold text-gray-900">{league?.name ?? "League Management"}</h1>
+        <h1 className={PAGE_TITLE}>Manage league</h1>
+        <p className="text-sm text-gray-600 break-words">{league?.name}</p>
       </div>
 
+      {isManager && needsPlan && leaguePlan}
+      {isManager && someoneWaiting && joinRequests}
+      {isManager && league && <InviteLinkSection league={league} />}
+      {isManager && !someoneWaiting && joinRequests}
 
-      {/* Invite link — manager only */}
-      {isManager && league && (
-        <InviteLinkSection league={league} />
-      )}
-
-      {/* League Settings — manager only */}
-      {isManager && (
-        <LeagueSettingsSection league={league} leagueId={leagueId!} />
-      )}
-
-      {/* Pending join requests — manager only */}
-      {isManager && (
-        <JoinRequestsSection
-          league={league}
-          leagueId={leagueId!}
-          pendingRequests={pendingRequests}
-          onConfirm={setConfirmModal}
-        />
-      )}
-
-      {/* Members */}
       <MembersSection
         leagueId={leagueId!}
         members={members}
@@ -243,71 +246,49 @@ export function ManageLeague() {
         onConfirm={setConfirmModal}
       />
 
-      {/* Tournament Schedule — manager only */}
       {isManager && (
-        <TournamentScheduleSection
-          leagueId={leagueId!}
-          allTournaments={allTournaments}
-          leagueTournaments={leagueTournaments}
-          isScheduleLocked={isScheduleLocked}
-          playoffConfig={playoffConfig}
-          hasInProgressTournament={hasInProgressTournament}
-          nextUpcomingTournamentId={nextUpcomingTournamentId}
-          savedPlayoffRoundMap={savedPlayoffRoundMap}
-          hasPlayoffScheduleError={hasPlayoffScheduleError}
-          editingEligibleFutureTournaments={editingEligibleFutureTournaments}
-          onSelectedIdsChange={setEditingSelectedIds}
-          onMultipliersChange={setEditingMultipliers}
-        />
+        <>
+          <TournamentScheduleSection
+            leagueId={leagueId!}
+            allTournaments={allTournaments}
+            leagueTournaments={leagueTournaments}
+            isLoading={scheduleLoading}
+            isScheduleLocked={isScheduleLocked}
+            playoffConfig={playoffConfig}
+            hasInProgressTournament={hasInProgressTournament}
+            nextUpcomingTournamentId={nextUpcomingTournamentId}
+            savedPlayoffRoundMap={savedPlayoffRoundMap}
+            hasPlayoffScheduleError={hasPlayoffScheduleError}
+            editingEligibleFutureTournaments={editingEligibleFutureTournaments}
+            onSelectedIdsChange={setEditingSelectedIds}
+            onMultipliersChange={setEditingMultipliers}
+          />
+          <PlayoffConfigSection
+            leagueId={leagueId!}
+            playoffConfig={playoffConfig}
+            playoffConfigNotFound={playoffConfigNotFound}
+            bracket={bracket}
+            members={members}
+            eligibleFutureTournaments={eligibleFutureTournaments}
+            playoffFullyLocked={playoffFullyLocked}
+            poInProgressRound={poInProgressRound}
+            poReviseField={poReviseField}
+            poReviseFieldLoading={poReviseFieldLoading}
+            onConfirm={setConfirmModal}
+          />
+          <LeagueSettingsSection league={league} leagueId={leagueId!} />
+          <RevisePickSection
+            leagueId={leagueId!}
+            members={members}
+            leagueTournaments={leagueTournaments}
+            playoffConfig={playoffConfig}
+          />
+          <SendEmailSection leagueId={leagueId!} members={members} />
+        </>
       )}
 
-      {/* Playoff Configuration — manager only */}
-      {isManager && (
-        <PlayoffConfigSection
-          leagueId={leagueId!}
-          playoffConfig={playoffConfig}
-          playoffConfigNotFound={playoffConfigNotFound}
-          bracket={bracket}
-          members={members}
-          eligibleFutureTournaments={eligibleFutureTournaments}
-          playoffFullyLocked={playoffFullyLocked}
-          poInProgressRound={poInProgressRound}
-          poReviseField={poReviseField}
-          poReviseFieldLoading={poReviseFieldLoading}
-          onConfirm={setConfirmModal}
-        />
-      )}
-
-      {/* Send Email — manager only */}
-      {isManager && (
-        <SendEmailSection leagueId={leagueId!} members={members} />
-      )}
-
-      {/* Revise Pick — manager only */}
-      {isManager && (
-        <RevisePickSection
-          leagueId={leagueId!}
-          members={members}
-          leagueTournaments={leagueTournaments}
-          playoffConfig={playoffConfig}
-        />
-      )}
-
-      {/* League Plan — manager only */}
-      {isManager && (
-        <LeaguePlanSection
-          leagueId={leagueId!}
-          purchase={purchase}
-          pricingTiers={pricingTiers}
-          purchaseEvents={purchaseEvents}
-          onConfirm={setConfirmModal}
-        />
-      )}
-
-      {/* Danger Zone — manager only */}
-      {isManager && (
-        <DangerZoneSection league={league} leagueId={leagueId!} />
-      )}
+      {isManager && !needsPlan && leaguePlan}
+      {isManager && <DangerZoneSection league={league} leagueId={leagueId!} />}
     </div>
   );
 }

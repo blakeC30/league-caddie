@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { League } from "../../api/endpoints";
 import { useDeleteLeague } from "../../hooks/useLeague";
 import { useNavigate } from "react-router-dom";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS, INPUT, SECTION_TITLE } from "../../styles";
 
 export interface DangerZoneSectionProps {
   league: League | undefined;
@@ -11,88 +12,58 @@ export interface DangerZoneSectionProps {
 export function DangerZoneSection({ league, leagueId }: DangerZoneSectionProps) {
   const deleteLeague = useDeleteLeague();
   const navigate = useNavigate();
-  const [dangerStep, setDangerStep] = useState<"idle" | "editing" | "confirming">("idle");
+  const [confirming, setConfirming] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   return (
-    <section className="bg-white rounded-2xl border border-red-200 p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-red-50 text-red-600 rounded-lg flex items-center justify-center flex-shrink-0">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-            </svg>
-          </div>
-          <h2 className="text-base font-bold text-gray-900">Danger Zone</h2>
-        </div>
-        {dangerStep === "idle" && (
-          <button
-            onClick={() => setDangerStep("editing")}
-            className="text-sm font-semibold text-gray-500 hover:text-gray-700 transition-colors"
-          >
-            Edit
-          </button>
-        )}
-        {dangerStep === "editing" && (
-          <button
-            onClick={() => setDangerStep("idle")}
-            className="text-sm font-semibold text-green-700 hover:text-green-900 transition-colors"
-          >
-            Done
-          </button>
-        )}
-      </div>
+    <section className={`${CARD} space-y-4`}>
+      <h2 className={SECTION_TITLE}>Delete league</h2>
+      <p className="text-sm text-gray-600">This deletes the members, picks and standings for good.</p>
 
-      <p className="text-sm text-gray-500">
-        Permanently delete this league and all of its data — members, picks, and standings.
-        This action cannot be undone.
-      </p>
-
-      {dangerStep === "editing" && (
-        <button
-          onClick={() => setDangerStep("confirming")}
-          className="text-sm font-semibold text-white bg-red-600 hover:bg-red-700 px-4 py-2 rounded-xl transition-colors"
-        >
-          Delete League
-        </button>
-      )}
-
-      {dangerStep === "confirming" && (
-        <div className="space-y-3 bg-red-50 border border-red-200 rounded-xl p-4">
+      {confirming ? (
+        <div className="space-y-4">
+          <label className="block space-y-1">
+            <span className="block text-sm text-gray-900 break-words">
+              Type <span className="font-semibold">{league?.name}</span> to confirm.
+            </span>
+            <input
+              type="text"
+              autoFocus
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              className={INPUT}
+            />
+          </label>
           {deleteLeague.error && (
-            <p className="text-sm text-red-700">Failed to delete league. Please try again.</p>
+            <p role="alert" className="text-sm text-red-700">The league wasn't deleted. Try again.</p>
           )}
-          <p className="text-sm text-gray-700">
-            Type <span className="font-semibold">{league?.name}</span> to confirm deletion.
-          </p>
-          <input
-            type="text"
-            value={deleteConfirmText}
-            onChange={(e) => setDeleteConfirmText(e.target.value)}
-            placeholder={league?.name}
-            className="w-full border border-red-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition-shadow"
-          />
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={() => {
                 deleteLeague.mutate(leagueId, {
                   onSuccess: () => navigate("/leagues"),
                 });
               }}
               disabled={deleteConfirmText !== league?.name || deleteLeague.isPending}
-              className="text-sm font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white px-4 py-2 rounded-xl transition-colors"
+              className={`inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`}
             >
-              {deleteLeague.isPending ? "Deleting…" : "Confirm Delete"}
+              {deleteLeague.isPending ? "Deleting…" : "Delete for good"}
             </button>
             <button
-              onClick={() => { setDangerStep("editing"); setDeleteConfirmText(""); deleteLeague.reset(); }}
+              type="button"
+              onClick={() => { setConfirming(false); setDeleteConfirmText(""); deleteLeague.reset(); }}
               disabled={deleteLeague.isPending}
-              className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
+              className={BUTTON_SECONDARY}
             >
               Cancel
             </button>
           </div>
         </div>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} className={BUTTON_DANGER}>
+          Delete league
+        </button>
       )}
     </section>
   );

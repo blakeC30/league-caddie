@@ -2,9 +2,9 @@
  * Shared components and constants used across ManageLeague sub-sections.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useDropdownDirection } from "../../hooks/useDropdownDirection";
-import { FOCUS, INPUT, MENU, MENU_ITEM } from "../../styles";
+import { INPUT, MENU, MENU_ITEM } from "../../styles";
 
 // ---------------------------------------------------------------------------
 // Custom dropdown — matches the Leaderboard tournament picker style
@@ -18,18 +18,21 @@ export interface DropdownOption {
 }
 
 export function DropdownSelect({
+  label,
   value,
   onChange,
   placeholder,
   options,
   disabled = false,
 }: {
+  label: string;
   value: string;
   onChange: (val: string) => void;
   placeholder: string;
   options: DropdownOption[];
   disabled?: boolean;
 }) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -69,9 +72,12 @@ export function DropdownSelect({
         }
       }}
     >
+      <span id={`${id}-label`} className="block mb-1 text-sm font-medium text-gray-900">{label}</span>
       <button
         ref={triggerRef}
+        id={`${id}-button`}
         type="button"
+        aria-labelledby={`${id}-label ${id}-button`}
         onClick={() => { if (!disabled) { setOpen((o) => !o); setSearch(""); } }}
         aria-expanded={open}
         aria-disabled={disabled}
@@ -84,7 +90,7 @@ export function DropdownSelect({
         </span>
         <svg
           className={`h-4 w-4 text-gray-600 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
-          fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
@@ -99,6 +105,7 @@ export function DropdownSelect({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search…"
+              aria-label={`Search: ${label}`}
               className={INPUT}
             />
           </div>
@@ -128,26 +135,6 @@ export function DropdownSelect({
         </div>
       )}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Small icon helpers
-// ---------------------------------------------------------------------------
-
-/** Headings no longer carry icons. Renders nothing; delete it once no section uses it. */
-export const SectionIcon: React.FC<{ children: React.ReactNode }> = () => null;
-
-export function LockedBadge({ tooltip }: { tooltip: string }) {
-  return (
-    <span tabIndex={0} role="img" aria-label={tooltip} className={`relative group inline-flex items-center ml-1.5 align-middle rounded-lg ${FOCUS}`}>
-      <svg className="w-4 h-4 text-gray-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-      </svg>
-      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block group-focus:block whitespace-nowrap rounded-lg bg-gray-800 px-3 py-2 text-sm font-normal text-white z-20 shadow-lg">
-        {tooltip}
-      </span>
-    </span>
   );
 }
 

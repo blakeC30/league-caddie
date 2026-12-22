@@ -198,9 +198,15 @@ export function TournamentListSkeleton() {
   );
 }
 
-/** Skeleton for a members table (ManageLeague members section). */
-export function MembersTableSkeleton() {
-  return <SkeletonTable cols={["w-28", "w-16", "w-20"]} rows={5} />;
+/** Skeleton for the member list (ManageLeague members section). */
+export function MembersListSkeleton() {
+  return (
+    <div className="space-y-5">
+      {Array.from({ length: 5 }, (_, i) => (
+        <SkeletonBlock key={i} className="h-10 w-48" />
+      ))}
+    </div>
+  );
 }
 
 /** Skeleton for the MyPicks page: header + season total with its figures + list of picks. */

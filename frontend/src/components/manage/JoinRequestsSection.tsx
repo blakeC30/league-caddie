@@ -5,7 +5,8 @@ import {
   useDenyRequest,
   useUpdateLeague,
 } from "../../hooks/useLeague";
-import { SectionIcon, type ConfirmModalState } from "./shared";
+import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, SECTION_TITLE } from "../../styles";
+import type { ConfirmModalState } from "./shared";
 
 export interface JoinRequestsSectionProps {
   league: League | undefined;
@@ -26,76 +27,51 @@ export function JoinRequestsSection({
   const [approveError, setApproveError] = useState("");
 
   return (
-    <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <SectionIcon>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
-            </svg>
-          </SectionIcon>
-          <h2 className="text-base font-bold text-gray-900">
-            Join Requests
-            {pendingRequests && pendingRequests.length > 0 && (
-              <span className="ml-2 text-xs font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">
-                {pendingRequests.length}
-              </span>
-            )}
-          </h2>
-        </div>
-        {/* Pause / resume toggle */}
+    <section className={`${CARD} space-y-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className={SECTION_TITLE}>
+          Join requests
+          {pendingRequests && pendingRequests.length > 0 && (
+            <span className="ml-2 inline-block text-sm font-semibold bg-amber-100 text-amber-900 px-2 rounded-full tabular-nums">
+              {pendingRequests.length}
+            </span>
+          )}
+        </h2>
         {league && (
           <button
+            type="button"
             onClick={() =>
               updateLeague.mutate({ accepting_requests: !league.accepting_requests })
             }
             disabled={updateLeague.isPending}
-            className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-40 whitespace-nowrap ${
-              league.accepting_requests
-                ? "text-gray-600 border-gray-200 hover:bg-gray-50"
-                : "text-green-700 border-green-200 bg-green-50 hover:bg-green-100"
-            }`}
+            className={BUTTON_SECONDARY}
           >
             {league.accepting_requests ? "Pause requests" : "Reopen requests"}
           </button>
         )}
       </div>
-      {/* Auto-accept info banner — hidden when requests are paused (paused banner takes precedence) */}
-      {league?.auto_accept_requests && league.accepting_requests && (
-        <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-          <svg className="w-4 h-4 flex-shrink-0 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-          </svg>
-          <p className="text-xs text-green-700">
-            Join requests are automatically accepted. New members are added as soon as they request to join.
-          </p>
-        </div>
-      )}
-      {/* Paused banner */}
-      {league && !league.accepting_requests && (
-        <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
-          <svg className="w-4 h-4 flex-shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-          </svg>
-          <p className="text-xs text-gray-500">
-            {league.auto_accept_requests
-              ? "New join requests are paused. Anyone with the invite link will see a message that the league is not accepting requests."
-              : "New join requests are paused. Anyone with the invite link will see a message that the league is not accepting requests. Existing pending requests can still be approved or denied."}
-          </p>
-        </div>
+      {league && !league.accepting_requests ? (
+        <p className="text-sm text-gray-600">
+          Requests are paused. Anyone who opens the invite link is told the league isn't taking new members.
+          {!league.auto_accept_requests && " You can still approve or deny people who already asked."}
+        </p>
+      ) : league?.auto_accept_requests && (
+        <p className="text-sm text-gray-600">New members join straight away, without your approval.</p>
       )}
       {!pendingRequests || pendingRequests.length === 0 ? (
-        !league?.auto_accept_requests && <p className="text-sm text-gray-400">No pending requests.</p>
+        !league?.auto_accept_requests && <p className="text-sm text-gray-600">Nobody is waiting to join.</p>
       ) : (
-        <div className="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100">
+        <ul className="border-t border-gray-200 divide-y divide-gray-200">
           {pendingRequests.map((r) => (
-            <div key={r.user_id} className="flex items-center gap-4 px-4 py-3">
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-gray-900">{r.user.display_name}</p>
-                <p className="text-xs text-gray-400">{r.user.email}</p>
+            <li key={r.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+              <div className="flex-1 basis-32 min-w-0">
+                <p className="text-sm font-semibold text-gray-900 break-words">{r.user.display_name}</p>
+                <p className="text-sm text-gray-600 break-words">{r.user.email}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 <button
+                  type="button"
+                  aria-label={`Approve ${r.user.display_name}`}
                   onClick={() => {
                     onConfirm({
                       title: `Approve ${r.user.display_name}?`,
@@ -107,45 +83,47 @@ export function JoinRequestsSection({
                           onError: (err) => {
                             const msg = (err as { response?: { data?: { detail?: string } } })
                               ?.response?.data?.detail;
-                            setApproveError(msg ?? "Failed to approve request.");
+                            setApproveError(msg ?? "The request wasn't approved. Try again.");
                           },
                         });
                       },
                     });
                   }}
                   disabled={approveRequest.isPending}
-                  className="text-xs font-bold text-green-700 hover:text-green-900 bg-green-50 hover:bg-green-100 px-3 py-1.5 rounded-lg disabled:opacity-40 transition-colors"
+                  className={BUTTON}
                 >
                   Approve
                 </button>
                 <button
+                  type="button"
+                  aria-label={`Deny ${r.user.display_name}`}
                   onClick={() => {
                     onConfirm({
                       title: `Deny ${r.user.display_name}'s request?`,
-                      message: `${r.user.display_name} will be notified that their request was denied. They can request to join again later.`,
+                      message: "They won't be told. They can ask to join again.",
                       confirmLabel: "Deny",
                       danger: true,
                       onConfirm: () => denyRequest.mutate(r.user_id),
                     });
                   }}
                   disabled={denyRequest.isPending}
-                  className="text-xs font-medium text-red-500 hover:underline disabled:opacity-40 transition-colors"
+                  className={BUTTON_DANGER}
                 >
                   Deny
                 </button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       {approveError && (
-        <p className="text-xs text-red-600 mt-2">{approveError}</p>
+        <p role="alert" className="text-sm text-red-700">{approveError}</p>
       )}
       {denyRequest.isError && (
-        <p className="text-sm text-red-600">Failed to deny request. Please try again.</p>
+        <p role="alert" className="text-sm text-red-700">The request wasn't denied. Try again.</p>
       )}
       {updateLeague.isError && (
-        <p className="text-sm text-red-600">Failed to update request settings. Please try again.</p>
+        <p role="alert" className="text-sm text-red-700">That change wasn't saved. Try again.</p>
       )}
     </section>
   );

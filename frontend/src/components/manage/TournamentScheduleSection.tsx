@@ -1,15 +1,16 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { LeagueTournamentOut, PlayoffConfigOut, Tournament } from "../../api/endpoints";
 import { useUpdateLeagueTournaments } from "../../hooks/useLeague";
-import { fmtTournamentName, isoWeekKey, suggestedMultiplier } from "../../utils";
+import { BUTTON, BUTTON_SECONDARY, CARD, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier } from "../../utils";
 import { TournamentListSkeleton } from "../Skeleton";
-import { REQUIRED_ROUNDS } from "./constants";
-import { SectionIcon } from "./shared";
+import { choiceClass, REQUIRED_ROUNDS } from "./constants";
 
 export interface TournamentScheduleSectionProps {
   leagueId: string;
   allTournaments: Tournament[] | undefined;
   leagueTournaments: LeagueTournamentOut[] | undefined;
+  isLoading: boolean;
   isScheduleLocked: boolean;
   playoffConfig: PlayoffConfigOut | undefined;
   hasInProgressTournament: boolean;
@@ -27,6 +28,7 @@ export function TournamentScheduleSection({
   leagueId,
   allTournaments,
   leagueTournaments,
+  isLoading,
   isScheduleLocked,
   playoffConfig,
   hasInProgressTournament,
@@ -129,50 +131,37 @@ export function TournamentScheduleSection({
     return new Map(playoffSlice.map((t, i) => [t.id, i + 1]));
   }, [allTournaments, selectedIds, playoffConfig, nextUpcomingTournamentId, hasInProgressTournament]);
 
-  // Group all tournaments by month, sorted earliest to latest within each group.
-  const byMonth = allTournaments?.reduce<Record<string, typeof allTournaments>>((acc, t) => {
+  // Group by month. Outside editing, only the tournaments on the schedule are listed.
+  const byMonth = allTournaments?.filter((t) => scheduleEditing || selectedIds.has(t.id)).reduce<Record<string, typeof allTournaments>>((acc, t) => {
     const key = t.start_date.slice(0, 7);
     (acc[key] ??= []).push(t);
     return acc;
   }, {});
 
+  const requiredForPlayoffs = REQUIRED_ROUNDS[playoffConfig?.playoff_size ?? 0] ?? 0;
+
   return (
-    <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <SectionIcon>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-            </svg>
-          </SectionIcon>
-          <h2 className="text-base font-bold text-gray-900">Tournament Schedule</h2>
+    <section className={`${CARD} space-y-4`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className={SECTION_TITLE}>Schedule</h2>
+          <p className="text-sm text-gray-600">
+            {isScheduleLocked
+              ? "Locked. Picks have opened for the first playoff round, so the schedule can't change."
+              : "The PGA Tour events that count for your league. If playoffs are on, the last ones become the playoff rounds."}
+          </p>
         </div>
-        {isScheduleLocked ? (
-          <span className="relative group text-xs font-semibold text-gray-400 flex items-center gap-1 cursor-default">
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-            </svg>
-            Locked
-            <span className="pointer-events-none absolute top-full right-0 mt-2 hidden group-hover:block whitespace-nowrap rounded-lg bg-gray-800 px-2.5 py-1.5 text-xs text-white z-20 shadow-lg font-normal">
-              The tournament schedule cannot be changed after picks open for the first playoff round
-            </span>
-          </span>
-        ) : !scheduleEditing && (
-          <button
-            onClick={() => setScheduleEditing(true)}
-            className="text-sm font-semibold text-green-700 hover:text-green-900 transition-colors"
-          >
+        {!isScheduleLocked && !scheduleEditing && (
+          <button type="button" aria-label="Edit schedule" onClick={() => setScheduleEditing(true)} className={`${TEXT_LINK} -mt-2`}>
             Edit
           </button>
         )}
       </div>
-      <p className="text-sm text-gray-500">
-        Select which PGA Tour events count for your league. If playoffs are configured,
-        the final scheduled tournaments in your schedule will automatically be used as playoff rounds.
-      </p>
 
-      {!allTournaments ? (
+      {!allTournaments || isLoading ? (
         <TournamentListSkeleton />
+      ) : !scheduleEditing && selectedIds.size === 0 ? (
+        <p className="text-sm text-gray-600">No tournaments on the schedule yet.</p>
       ) : (
         <div className="space-y-6">
           {Object.entries(byMonth ?? {})
@@ -190,10 +179,10 @@ export function TournamentScheduleSection({
 
               return (
                 <div key={month}>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">
+                  <h3 className="mb-1 text-sm font-semibold text-gray-900">
                     {new Date(month + "-15").toLocaleString("default", { month: "long", year: "numeric" })}
-                  </p>
-                  <div className="bg-gray-50 rounded-xl border border-gray-100 divide-y divide-gray-100 overflow-hidden">
+                  </h3>
+                  <ul className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
                     {weekEntries.map(([weekKey, weekTournaments]) => {
                       const selectedInWeek = weekTournaments.filter((t) => selectedIds.has(t.id));
                       const hasWeekConflict = selectedInWeek.length > 1;
@@ -201,142 +190,109 @@ export function TournamentScheduleSection({
                         <Fragment key={weekKey}>
                           {weekTournaments.map((t) => {
                             const checked = selectedIds.has(t.id);
-                            const isPast = t.status === "completed";
                             const effectiveMultiplier = multipliers[t.id] ?? suggestedMultiplier(t.name);
                             const playoffRound = checked
                               ? (scheduleEditing ? editingPlayoffRoundMap : savedPlayoffRoundMap).get(t.id) ?? null
                               : null;
+                            const details = (
+                              <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                                <span className={`block font-medium break-words ${t.status === "completed" ? "text-gray-600" : "text-gray-900"}`}>
+                                  {fmtTournamentName(t.name)}
+                                </span>
+                                <span className="flex flex-wrap shrink-0 gap-x-3 text-gray-600 tabular-nums">
+                                  <span>{formatDate(t.start_date)}</span>
+                                  {checked && !scheduleEditing && effectiveMultiplier !== 1.0 && <span>{effectiveMultiplier}× points</span>}
+                                  {playoffRound !== null && <span className="font-medium text-green-800">Playoff round {playoffRound}</span>}
+                                </span>
+                              </span>
+                            );
                             return (
-                              <div
+                              <li
                                 key={t.id}
-                                className={`flex items-center gap-3 px-4 py-3 ${
-                                  isPast ? "opacity-50" : ""
-                                } ${hasWeekConflict && checked ? "bg-amber-50" : ""}`}
+                                className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${scheduleEditing ? "px-2 py-1.5" : "py-2.5"} ${
+                                  hasWeekConflict && checked ? "bg-amber-50" : ""
+                                }`}
                               >
-                                <label className={`flex items-center gap-1 flex-shrink-0 ${scheduleEditing ? "cursor-pointer" : "cursor-default"}`}>
-                                  <input
-                                    type="checkbox"
-                                    checked={checked}
-                                    disabled={!scheduleEditing}
-                                    onChange={() => {
-                                      const n = new Set(selectedIds);
-                                      if (checked) n.delete(t.id); else n.add(t.id);
-                                      updateSelectedIds(n);
-                                    }}
-                                    className="accent-green-800 h-4 w-4 disabled:opacity-60"
-                                  />
-                                </label>
+                                {scheduleEditing ? (
+                                  <label className="flex flex-1 basis-56 min-w-0 min-h-11 items-center gap-3 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => {
+                                        const n = new Set(selectedIds);
+                                        if (checked) n.delete(t.id); else n.add(t.id);
+                                        updateSelectedIds(n);
+                                      }}
+                                      className="h-5 w-5 shrink-0 accent-green-800"
+                                    />
+                                    {details}
+                                  </label>
+                                ) : details}
 
-                                <span className="flex-1 text-sm text-gray-900">{fmtTournamentName(t.name)}</span>
-
-                                {/* Multiplier — picker when editing and checked, badge otherwise */}
-                                {checked && scheduleEditing ? (
-                                  <div
-                                    className="flex items-center gap-1 flex-shrink-0"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
+                                {checked && scheduleEditing && (
+                                  <div role="group" aria-label={`Points multiplier for ${fmtTournamentName(t.name)}`} className="flex gap-1 max-sm:pl-8">
                                     {[1.0, 1.5, 2.0].map((preset) => (
                                       <button
                                         key={preset}
                                         type="button"
+                                        aria-pressed={effectiveMultiplier === preset}
                                         onClick={() => setMultiplierFor(t.id, preset)}
-                                        className={`text-xs px-2 py-0.5 rounded font-semibold transition-colors ${
-                                          effectiveMultiplier === preset
-                                            ? preset >= 2
-                                              ? "bg-amber-500 text-white"
-                                              : preset === 1.5
-                                              ? "bg-blue-600 text-white"
-                                              : "bg-green-800 text-white"
-                                            : "bg-gray-200 text-gray-500 hover:bg-gray-300"
-                                        }`}
+                                        className={choiceClass(effectiveMultiplier === preset)}
                                       >
-                                        {preset === 1.0 ? "1×" : preset === 1.5 ? "1.5×" : "2×"}
+                                        {preset}×
                                       </button>
                                     ))}
                                   </div>
-                                ) : checked && effectiveMultiplier !== 1.0 ? (
-                                  <span
-                                    className={`flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full ${
-                                      effectiveMultiplier >= 2
-                                        ? "bg-amber-500 text-white"
-                                        : "bg-blue-500 text-white"
-                                    }`}
-                                  >
-                                    {effectiveMultiplier}×
-                                  </span>
-                                ) : null}
-
-                                {playoffRound !== null && (
-                                  <span className="flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-violet-600 text-white">
-                                    PO R{playoffRound}
-                                  </span>
                                 )}
-                                <span className="hidden sm:block text-xs text-gray-400 flex-shrink-0">{t.start_date}</span>
-                              </div>
+                              </li>
                             );
                           })}
                           {hasWeekConflict && (
-                            <div className="flex items-start gap-2 px-4 py-2.5 bg-amber-50 text-amber-800 text-xs">
-                              <svg className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                              </svg>
-                              <span>
-                                Only one tournament per week is allowed. Uncheck either{" "}
-                                <strong>{fmtTournamentName(selectedInWeek[0].name)}</strong>
-                                {" "}or{" "}
-                                <strong>{fmtTournamentName(selectedInWeek[1].name)}</strong>.
-                              </span>
-                            </div>
+                            <li className="px-2 py-3 bg-amber-50 text-amber-900">
+                              Only one tournament a week can count. Uncheck {fmtTournamentName(selectedInWeek[0].name)} or{" "}
+                              {fmtTournamentName(selectedInWeek[1].name)}.
+                            </li>
                           )}
                         </Fragment>
                       );
                     })}
-                  </div>
+                  </ul>
                 </div>
               );
             })}
         </div>
       )}
-      {scheduleEditing && parentHasPlayoffScheduleError && (() => {
-        const required = REQUIRED_ROUNDS[playoffConfig?.playoff_size ?? 0] ?? 0;
-        return (
-          <div className="flex items-start gap-2 px-1 text-xs text-red-600">
-            <svg className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-            </svg>
-            <span>Your playoff bracket needs {required} future tournament(s); schedule only has {editingEligibleFutureTournaments} eligible.</span>
-          </div>
-        );
-      })()}
       {scheduleEditing && (
-        <div className="space-y-2 pt-2">
-          <div className="flex items-center gap-3">
+        <div className="space-y-3">
+          {hasScheduleConflicts && (
+            <p role="alert" className="text-sm text-red-700">Two tournaments are in the same week. Uncheck one to save.</p>
+          )}
+          {parentHasPlayoffScheduleError && (
+            <p role="alert" className="text-sm text-red-700">
+              Your playoffs need {requiredForPlayoffs} upcoming tournament{requiredForPlayoffs !== 1 ? "s" : ""}. This
+              schedule has {editingEligibleFutureTournaments}. Add more to save.
+            </p>
+          )}
+          {updateSchedule.isError && (
+            <p role="alert" className="text-sm text-red-700">The schedule wasn't saved. Try again.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={handleSaveSchedule}
               disabled={updateSchedule.isPending || hasScheduleConflicts || parentHasPlayoffScheduleError}
-              className="bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-xl text-sm transition-colors"
+              className={BUTTON}
             >
-              {updateSchedule.isPending ? "Saving…" : "Save Schedule"}
+              {updateSchedule.isPending ? "Saving…" : "Save schedule"}
             </button>
-            <button
-              onClick={handleCancelSchedule}
-              className="text-sm text-gray-500 hover:text-gray-700 transition-colors"
-            >
+            <button type="button" onClick={handleCancelSchedule} className={BUTTON_SECONDARY}>
               Cancel
             </button>
           </div>
-          {updateSchedule.isError && (
-            <p className="text-sm text-red-600">Failed to save schedule. Please try again.</p>
-          )}
         </div>
       )}
       {scheduleSaved && !scheduleEditing && (
-        <div className="flex items-center gap-1.5 text-sm text-green-700 font-medium pt-2">
-          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-          </svg>
-          Schedule saved.
-        </div>
+        <p role="status" className="text-sm font-medium text-green-800">Schedule saved.</p>
       )}
     </section>
   );
