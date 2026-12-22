@@ -56,7 +56,15 @@ function roundLabel(roundNumber: number, total: number): string {
 function assignPod(seed: number, numPods: number): number {
   const tier = Math.floor((seed - 1) / numPods);
   const posInTier = (seed - 1) % numPods;
-  return tier % 2 === 0 ? posInTier + 1 : numPods - posInTier;
+  const topSeed = tier % 2 === 0 ? posInTier + 1 : numPods - posInTier;
+
+  // Standard bracket order (1, 4, 2, 3 for 4 pods), so seeds 1 and 2 can only meet in the final.
+  let order = [1];
+  while (order.length < numPods) {
+    const pairSum = 2 * order.length + 1;
+    order = order.flatMap((s) => [s, pairSum - s]);
+  }
+  return order.indexOf(topSeed) + 1;
 }
 
 /** Derives bracket shape from playoff_size, matching backend seed_playoff. */
