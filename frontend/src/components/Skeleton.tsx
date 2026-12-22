@@ -46,42 +46,41 @@ export function SkeletonStandingsTable({ rows = 5 }: { rows?: number }) {
 /** Skeleton for the Dashboard page: header + tournament card + standings. */
 export function DashboardSkeleton() {
   return (
-    <div className="space-y-8 animate-pulse">
+    <div className="space-y-8">
       {/* Page header */}
-      <div className="space-y-1">
-        <SkeletonBlock className="h-3 w-32" />
-        <SkeletonBlock className="h-8 w-48" />
-      </div>
+      <SkeletonBlock className="h-9 w-48" />
 
       {/* Tournament card */}
-      <div className="rounded-2xl border border-gray-200 overflow-hidden">
-        <div className="bg-gradient-to-r from-green-900 to-green-700 px-5 py-4 space-y-2">
+      <div className="rounded-xl bg-green-900">
+        <div className="px-5 sm:px-6 py-4 space-y-2">
           <SkeletonBlock className="h-3 w-24 !bg-white/20" />
           <SkeletonBlock className="h-6 w-56 !bg-white/20" />
           <SkeletonBlock className="h-3 w-40 !bg-white/20" />
         </div>
-        <div className="px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-gray-200" />
+        <div className="border-t border-white/25 px-5 sm:px-6 py-6 sm:py-8 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full bg-white/20" />
             <div className="space-y-1.5">
-              <SkeletonBlock className="h-4 w-32" />
-              <SkeletonBlock className="h-3 w-20" />
+              <SkeletonBlock className="h-3 w-20 !bg-white/20" />
+              <SkeletonBlock className="h-7 w-32 !bg-white/20" />
             </div>
           </div>
-          <SkeletonBlock className="h-8 w-20 rounded-lg" />
+          <SkeletonBlock className="h-11 w-20 !bg-white/20" />
         </div>
       </div>
 
       {/* Standings */}
       <div className="space-y-3">
         <SkeletonBlock className="h-6 w-24" />
-        <SkeletonStandingsTable rows={5} />
+        <div className="[&_thead]:bg-none [&_thead]:bg-green-900">
+          <SkeletonStandingsTable rows={5} />
+        </div>
       </div>
 
       {/* Quick links */}
       <div className="flex justify-center gap-2">
-        <SkeletonBlock className="h-10 w-36 rounded-lg" />
-        <SkeletonBlock className="h-10 w-32 rounded-lg" />
+        <SkeletonBlock className="h-11 w-32" />
+        <SkeletonBlock className="h-11 w-32" />
       </div>
     </div>
   );
