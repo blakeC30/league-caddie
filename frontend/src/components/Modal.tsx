@@ -34,7 +34,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className={`-mt-2 -mr-2 w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-gray-600 hover:text-gray-900 transition-colors ${FOCUS}`}
+            className={`-my-2.5 -mr-2 w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-gray-600 hover:text-gray-900 transition-colors ${FOCUS}`}
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />

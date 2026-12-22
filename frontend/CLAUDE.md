@@ -219,7 +219,8 @@ Always use these exact key shapes — mismatches cause stale data:
 
 `Welcome.tsx` and `Dashboard.tsx` are the reference screens. Match them. Navigation, forms and settings are quiet. Game screens (leagues, dashboard, picks, standings, tournament, bracket) get their color from solid greens, big numbers, medals and golfer photos. Every game screen has at least one large colored surface showing the member's own status. A game screen that is only white, gray and dark green is not finished.
 
-- **Hierarchy comes from size and weight**: page title `text-2xl sm:text-3xl font-semibold`, section title `text-lg font-semibold`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Title case only for a page's name wherever it is a title, link or browser tab (My Leagues, Playoff Bracket, League Rules, League Roster, Manage League). Sentence case for everything else: actions, questions, section headings, buttons, labels and sentences. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
+- **Two fonts**: Bitter (`font-display`) for titles, golfer names on a board, the League Caddie name and big numbers. Source Sans 3 (the default) for everything else, including names and points in table rows, buttons, nav, labels and chart text. See Fonts and Spacing below.
+- **Hierarchy comes from size and weight**: page title `PAGE_TITLE`, section title `SECTION_TITLE`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Title case only for a page's name wherever it is a title, link or browser tab (My Leagues, Playoff Bracket, League Rules, League Roster, Manage League). Sentence case for everything else: actions, questions, section headings, buttons, labels and sentences. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
 - **One title per page.** Don't repeat the league or page name above it.
 - **Flat color**: no gradients, glows, blobs or colored shadows. `shadow-lg` only on things that float (menus, modals, toasts).
 - **Boards**: the tournament, your pick, season total and champion are flat boards. `green-800` for a league or tournament, `green-700` for the member's status while the season is on (must pick, picked, missed, not open yet) and for a playoff champion, and `green-900` once the season is over. No status board is white. The season total is `green-800` with a white lower half for its chart and stats. The colors live in `STATUS` in `styles.ts`. A board holds a number, a status or a golfer; if it has none, make it smaller.
@@ -235,6 +236,36 @@ Always use these exact key shapes — mismatches cause stale data:
 - **Motion**: color transitions on controls, and loading states. Nothing pulses for attention. Respect `prefers-reduced-motion`.
 - **Keyboard and touch**: every control has a `focus-visible` outline and is at least 44px tall (`min-h-11`).
 
+## Fonts
+
+Set in `src/index.css`: the `@font-face` rules, the `@theme` fonts and text sizes, and a base rule that gives `h1`–`h3` Bitter.
+
+- The files come from `@fontsource-variable/bitter` and `@fontsource-variable/source-sans-3` (free, open license) and are served from our own site. Never link Google Fonts. Only the upright latin and latin-ext files are used, so there is no real italic.
+- `index.html` preloads the two latin files. If a package update renames them, change the paths there and in `index.css`.
+- `h1`–`h3` get Bitter by themselves. Add `font-display` to anything else that needs it. Titles and numbers are `font-bold`; small headings (`text-base` and under) are `font-semibold`.
+- Text sizes are larger than Tailwind's: `text-xs` 13px, `text-sm` 15.5px, `text-base` 17px (body), `text-lg` 19px, `text-xl` 21px. Change them in `@theme`, not per page. Titles use `leading-tight` (1.2), body text 1.5. Don't add `leading-relaxed` on app pages.
+
+## Spacing
+
+| Between | Space | Class |
+|---|---|---|
+| Page title (with its line of detail) and the first block | 24px | `space-y-6` on the page |
+| Blocks and cards on a page | 24px | the same `space-y-6` |
+| A block and a section whose title sits outside a card | 32px | `pt-2` on that section |
+| Title and its line of detail | 4px or less | `space-y-1`, or nothing |
+| Section title outside a card and its content | 12px | `space-y-3` |
+| Section title in a card and its content | 16px | `space-y-4` on the card |
+| Card padding | 20px, 24px from `sm` | `CARD` |
+| Board padding | 20px, 32px from `sm` | `Board` |
+| Lines in a board | 4px label to number, 8px to the text, 16–20px to a button | `mb-1`, `mt-2`, `mt-4`/`mt-5` |
+| A number and its label | 0–4px, always less than to the next number | `StatCard` |
+| Table and list rows, above and below | 14px | `py-3.5` (header cells `py-3`) |
+
+- The leaderboard and bracket have tighter rows (photos and a fixed height). `slotHeight` in `PlayoffBracket.tsx` depends on the row height, so change both together.
+- A text link beside a section title uses `SECTION_LINK`, so its 44px height doesn't push the title down.
+- A divided list that ends a card gets `[&>:last-child]:pb-0`, so the card's bottom space matches its top.
+- Skeleton rows and boards in `Skeleton.tsx` copy the real heights. Update them when a row changes.
+
 ## Styling Conventions
 
 - Radius: `rounded-xl` for cards, `rounded-lg` for buttons, inputs and rows, `rounded-full` only for avatars and medals
@@ -244,7 +275,7 @@ Always use these exact key shapes — mismatches cause stale data:
 - Secondary button: same shape, `bg-white border border-gray-300 hover:border-gray-500 text-gray-800 font-medium`
 - Destructive button: same shape, `border border-red-300 text-red-700 hover:bg-red-50`; solid `bg-red-700` only for the final confirm
 - Focus: `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-800` (`outline-white` on green)
-- Text input: `w-full min-h-11 border border-gray-400 rounded-lg px-3 text-base sm:text-sm` plus the focus outline (16px on phones stops iOS zooming in)
+- Text input: `w-full min-h-11 border border-gray-400 rounded-lg px-3 text-base` plus the focus outline. `index.css` keeps every field at the body size (17px), because Safari zooms in on anything under 16px
 - Overlay elements: rings on focused/selected items need a `p-1` buffer on the scroll container to avoid clipping
 - Your own row has no visible "(you)": the highlight marks it, and "(you)" stays as `sr-only` text. First place is the same size as every other row
 - Golf-style ranking: show `T2` for ties, no `#` prefix, first place as `1` (never `T1`)

@@ -60,7 +60,7 @@ export function Layout() {
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
           {icon}
         </svg>
-        <span className="text-[11px] font-medium">{label}</span>
+        <span className="text-xs font-medium">{label}</span>
       </Link>
     );
   }
@@ -85,7 +85,7 @@ export function Layout() {
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
           <Link
             to="/leagues"
-            className="flex items-center gap-2 min-h-11 text-lg font-semibold tracking-tight text-white hover:text-green-200 transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="flex items-center gap-2 min-h-11 font-display text-lg font-bold text-white hover:text-green-200 transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <FlagIcon className="w-5 h-5 flex-shrink-0" />
             League Caddie
@@ -148,7 +148,7 @@ export function Layout() {
       <footer className={`bg-green-900 py-6 ${leagueId ? "hidden sm:block" : ""}`}>
         <div className="max-w-5xl mx-auto px-4 space-y-3">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-green-200">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+            <span className="inline-flex items-center gap-1.5 font-display font-bold text-white">
               <FlagIcon className="w-4 h-4 flex-shrink-0" />
               League Caddie
             </span>

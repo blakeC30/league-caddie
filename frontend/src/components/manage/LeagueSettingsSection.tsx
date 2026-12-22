@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { League } from "../../api/endpoints";
 import { useUpdateLeague } from "../../hooks/useLeague";
-import { BUTTON, BUTTON_SECONDARY, CARD, INPUT, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, INPUT, SECTION_TITLE, SECTION_LINK } from "../../styles";
 import { formatPoints } from "../../utils";
 
 export interface LeagueSettingsSectionProps {
@@ -51,7 +51,7 @@ export function LeagueSettingsSection({ league, leagueId }: LeagueSettingsSectio
       <div className="flex items-center justify-between gap-4">
         <h2 className={SECTION_TITLE}>Settings</h2>
         {!settingsEditing && (
-          <button type="button" aria-label="Edit settings" onClick={() => setSettingsEditing(true)} className={TEXT_LINK}>
+          <button type="button" aria-label="Edit settings" onClick={() => setSettingsEditing(true)} className={SECTION_LINK}>
             Edit
           </button>
         )}
@@ -104,13 +104,13 @@ export function LeagueSettingsSection({ league, leagueId }: LeagueSettingsSectio
           </label>
         </div>
       ) : (
-        <dl className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
+        <dl className="[&>:last-child]:pb-0 border-t border-gray-200 divide-y divide-gray-200 text-sm">
           {[
             ["League name", league?.name],
             ["No-pick penalty", league && formatPoints(-Math.abs(league.no_pick_penalty), false)],
             ["Join without approval", league && (league.auto_accept_requests ? "On" : "Off")],
           ].map(([label, value]) => (
-            <div key={label} className="flex justify-between sm:justify-start gap-4 py-3">
+            <div key={label} className="flex justify-between sm:justify-start gap-4 py-3.5">
               <dt className="shrink-0 text-gray-600 sm:w-52">{label}</dt>
               <dd className="min-w-0 max-sm:text-right font-medium text-gray-900 break-words tabular-nums">{value}</dd>
             </div>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LeaguePurchaseEvent, LeaguePurchaseStatus, PricingTier } from "../../api/endpoints";
 import { stripeApi } from "../../api/endpoints";
 import { TIER_ORDER } from "./constants";
-import { BUTTON, CARD, FOCUS, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { BUTTON, CARD, FOCUS, SECTION_TITLE, SECTION_LINK } from "../../styles";
 import type { ConfirmModalState } from "./shared";
 
 const tierName = (tier: string) => tier.charAt(0).toUpperCase() + tier.slice(1);
@@ -69,7 +69,7 @@ export function LeaguePlanSection({
           <button
             type="button"
             onClick={() => { setBillingEditing(!billingEditing); setUpgradeSelectedTier(""); }}
-            className={TEXT_LINK}
+            className={SECTION_LINK}
           >
             {billingEditing ? "Done" : "Upgrade"}
           </button>
@@ -117,7 +117,7 @@ export function LeaguePlanSection({
                         }`}
                       >
                         <span className="block font-semibold text-gray-900">{tierName(t.tier)}</span>
-                        <span className="block text-lg font-semibold text-gray-900 tabular-nums">{dollars(upgradeCost(t))} to upgrade</span>
+                        <span className="block font-display text-lg font-bold leading-tight text-gray-900 tabular-nums">{dollars(upgradeCost(t))} to upgrade</span>
                         <span className="block mt-1">Up to {t.member_limit.toLocaleString()} members, as low as {dollars(t.amount_cents / t.member_limit)} each</span>
                         <span className="block">Full price {dollars(t.amount_cents)} a season</span>
                       </button>
@@ -153,9 +153,9 @@ export function LeaguePlanSection({
           {purchaseEvents.length > 0 && (
             <div className="pt-4 border-t border-gray-200">
               <h3 className="text-base font-semibold text-gray-900">Payments</h3>
-              <ul className="divide-y divide-gray-200 text-sm">
+              <ul className="[&>:last-child]:pb-0 divide-y divide-gray-200 text-sm">
                 {purchaseEvents.map((event) => (
-                  <li key={event.id} className="flex justify-between gap-4 py-3">
+                  <li key={event.id} className="flex justify-between gap-4 py-3.5">
                     <div className="min-w-0">
                       <p className="font-medium text-gray-900">
                         {event.event_type === "upgrade" ? "Upgrade to" : "Bought"} {tierName(event.tier)}

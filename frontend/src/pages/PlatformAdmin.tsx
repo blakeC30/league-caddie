@@ -173,7 +173,7 @@ export function PlatformAdmin() {
   };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <h1 className={PAGE_TITLE}>Platform Admin</h1>
 
       {/* ── Platform Stats ───────────────────────────────────────────── */}
@@ -320,10 +320,10 @@ export function PlatformAdmin() {
             <table className="w-full text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
-                  <th className="px-3 sm:px-4 py-2.5 text-left font-medium">Tournament</th>
-                  <th className="px-3 sm:px-4 py-2.5 text-left font-medium hidden sm:table-cell">Dates</th>
-                  <th className="px-3 sm:px-4 py-2.5 text-left font-medium">Status</th>
-                  <th className="px-3 sm:px-4 py-2.5 text-right font-medium">Actions</th>
+                  <th className="px-3 sm:px-4 py-3 text-left font-medium">Tournament</th>
+                  <th className="px-3 sm:px-4 py-3 text-left font-medium hidden sm:table-cell">Dates</th>
+                  <th className="px-3 sm:px-4 py-3 text-left font-medium">Status</th>
+                  <th className="px-3 sm:px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
@@ -334,22 +334,22 @@ export function PlatformAdmin() {
                   return (
                     <tr key={t.id} className="hover:bg-gray-50 transition-colors">
                       {/* Name */}
-                      <td className="px-3 sm:px-4 py-2 font-medium text-gray-900">
+                      <td className="px-3 sm:px-4 py-3.5 font-medium text-gray-900">
                         {t.name}
                       </td>
 
                       {/* Dates — hidden on mobile */}
-                      <td className="px-3 sm:px-4 py-2 text-gray-600 hidden sm:table-cell whitespace-nowrap">
+                      <td className="px-3 sm:px-4 py-3.5 text-gray-600 hidden sm:table-cell whitespace-nowrap">
                         {t.start_date} – {t.end_date}
                       </td>
 
                       {/* Status */}
-                      <td className={`px-3 sm:px-4 py-2 ${t.status === "in_progress" ? "font-semibold text-green-800" : "text-gray-600"}`}>
+                      <td className={`px-3 sm:px-4 py-3.5 ${t.status === "in_progress" ? "font-semibold text-green-800" : "text-gray-600"}`}>
                         {{ completed: "Completed", in_progress: "In Progress", scheduled: "Scheduled" }[t.status]}
                       </td>
 
                       {/* Sync action buttons */}
-                      <td className="px-3 sm:px-4 py-2 text-right">
+                      <td className="px-3 sm:px-4 py-3.5 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           {/* Result indicator */}
                           {state === "done" && (

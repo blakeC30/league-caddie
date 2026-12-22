@@ -25,10 +25,10 @@ export function StandingsTr({ row, leaderPoints, isMe, leagueId }: StandingsTrPr
       onClick={() => navigate(picksHref)}
       className={`border-t border-gray-200 cursor-pointer transition-colors ${isMe ? `${ROW_MINE} hover:bg-green-100` : "bg-white hover:bg-gray-50"}`}
     >
-      <td className="pl-3 sm:pl-5 pr-2 py-3">
+      <td className="pl-3 sm:pl-5 pr-2 py-3.5">
         <Medal rank={row.rank} isTied={row.is_tied} />
       </td>
-      <td className="pr-3 py-3">
+      <td className="pr-3 py-3.5">
         {/* The row handles mouse clicks; this link is for the keyboard and screen readers */}
         <Link to={picksHref} onClick={(e) => e.stopPropagation()} className={`block -mx-2 -my-2 px-2 py-2 rounded-lg ${FOCUS_INSET}`}>
           <span className={`block break-words text-base text-gray-900 ${isMe ? "font-bold" : "font-semibold"}`}>

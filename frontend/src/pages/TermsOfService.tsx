@@ -21,7 +21,7 @@ export function TermsOfService() {
     <div className="min-h-screen bg-gray-50">
       <nav className="bg-green-900 text-white px-4">
         <div className="max-w-4xl mx-auto h-14 flex items-center justify-between">
-          <Link to="/" className={`flex items-center gap-2 min-h-11 text-lg font-semibold tracking-tight rounded-lg ${FOCUS_ON_GREEN}`}>
+          <Link to="/" className={`flex items-center gap-2 min-h-11 font-display text-lg font-bold rounded-lg ${FOCUS_ON_GREEN}`}>
             <FlagIcon className="w-5 h-5" />
             League Caddie
           </Link>

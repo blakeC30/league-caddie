@@ -13,7 +13,7 @@ import { useAuthStore } from "../store/authStore";
 import { useMyLeagues, useLeaveLeague, useIsManager } from "../hooks/useLeague";
 import { SkeletonBlock } from "../components/Skeleton";
 import { formatDateLong as formatDate } from "../utils";
-import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, SECTION_LINK, TEXT_LINK } from "../styles";
 
 const DT = "text-sm text-gray-600";
 const DD = "text-sm font-medium text-gray-900 break-words";
@@ -243,7 +243,7 @@ export function Settings() {
               <button
                 type="button"
                 onClick={() => { setSaved(false); setProfileEditing(true); }}
-                className={TEXT_LINK}
+                className={SECTION_LINK}
               >
                 Edit names
               </button>
@@ -326,7 +326,7 @@ export function Settings() {
 
       <section className={`${CARD} space-y-2`}>
         <h2 className={SECTION_TITLE}>Emails</h2>
-        <div className="divide-y divide-gray-200">
+        <div className="[&>:last-child]:pb-0 divide-y divide-gray-200">
           <EmailSwitch
             label="Pick reminders"
             help="Email me on Wednesday if I haven't made a pick."
@@ -346,10 +346,10 @@ export function Settings() {
       </section>
 
       <section className={`${CARD} space-y-2`}>
-        <div className="flex items-center justify-between gap-3 min-h-11">
+        <div className="flex items-center justify-between gap-3">
           <h2 className={SECTION_TITLE}>My Leagues</h2>
           {!!leagues?.length && (
-            <button type="button" onClick={() => setIsEditingLeagues(!isEditingLeagues)} className={TEXT_LINK}>
+            <button type="button" onClick={() => setIsEditingLeagues(!isEditingLeagues)} className={SECTION_LINK}>
               {isEditingLeagues ? "Done" : "Leave a league"}
             </button>
           )}
@@ -367,7 +367,7 @@ export function Settings() {
         ) : !leagues?.length ? (
           <p className="text-sm text-gray-600">You're not in any leagues yet.</p>
         ) : (
-          <ul className="divide-y divide-gray-200">
+          <ul className="-mb-3 divide-y divide-gray-200">
             {leagues.map((league) => (
               <LeagueRow
                 key={league.id}

@@ -14,8 +14,8 @@ import { useAuthStore } from "../store/authStore";
 import { RosterSkeleton } from "../components/Skeleton";
 import { BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
-const TH = "px-4 py-2.5 text-left font-medium";
-const TD = "px-4 py-3";
+const TH = "px-4 py-3 text-left font-medium";
+const TD = "px-4 py-3.5";
 
 const PAGE_SIZE = 25;
 
@@ -135,7 +135,7 @@ export function Roster() {
         <>
           <ul className="sm:hidden bg-white border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-200 text-sm">
             {rows.map((m) => (
-              <li key={m.id} className={`px-4 py-3 ${m.isMe ? ROW_MINE : ""}`}>
+              <li key={m.id} className={`px-4 py-3.5 ${m.isMe ? ROW_MINE : ""}`}>
                 <p className={`break-words text-gray-900 ${m.isMe ? "font-bold" : "font-medium"}`}>{m.name}</p>
                 <p className="flex flex-wrap gap-x-3 text-gray-600">
                   {m.realName && <span className="min-w-0 break-words">{m.realName}</span>}

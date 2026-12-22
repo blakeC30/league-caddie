@@ -79,7 +79,7 @@ export function Leagues() {
 
       {/* Pending join requests */}
       {pendingRequests && pendingRequests.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-3 pt-2">
           <h2 className={SECTION_TITLE}>Waiting for approval</h2>
           <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200">
             {pendingRequests.map((req) => (
@@ -114,7 +114,7 @@ export function Leagues() {
               className={`flex flex-col items-start justify-between gap-4 ${empty ? "rounded-xl bg-green-800 p-5 sm:p-6 text-white" : CARD}`}
             >
               <div className="space-y-1">
-                <h2 className="text-lg font-semibold">Start a league</h2>
+                <h2 className="font-display text-lg leading-tight font-bold">Start a league</h2>
                 <p className={`text-sm ${empty ? "text-green-100" : "text-gray-600"}`}>
                   Choose the tournaments, pay once for the season and invite your friends. They play free.
                 </p>

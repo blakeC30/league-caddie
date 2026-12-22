@@ -187,7 +187,7 @@ export function CreateLeague() {
                 {pricingTiers.map((tier) => (
                   <label
                     key={tier.tier}
-                    className={`flex items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-green-800 ${
+                    className={`flex items-center gap-2 sm:gap-3 rounded-lg border px-3 sm:px-4 py-3 cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-green-800 ${
                       selectedTier === tier.tier ? "border-green-800 ring-1 ring-green-800" : "border-gray-300 hover:border-gray-500"
                     }`}
                   >
@@ -204,7 +204,7 @@ export function CreateLeague() {
                       <span className="block text-sm text-gray-600">Up to {tier.member_limit.toLocaleString()} members</span>
                     </span>
                     <span className="text-right tabular-nums">
-                      <span className="block text-lg font-semibold leading-tight text-gray-900">{dollars(tier.amount_cents)}</span>
+                      <span className="block font-display text-lg font-bold leading-tight text-gray-900">{dollars(tier.amount_cents)}</span>
                       <span className="block text-sm text-gray-600">as low as {dollars(tier.amount_cents / tier.member_limit)} each</span>
                     </span>
                   </label>
@@ -219,7 +219,7 @@ export function CreateLeague() {
           <div className="space-y-1.5">
             <label htmlFor="noPick" className="block text-sm font-medium text-gray-900">No-pick penalty</label>
             <div className="relative w-40">
-              <span className="absolute inset-y-0 left-3 flex items-center text-base sm:text-sm text-gray-600" aria-hidden="true">-$</span>
+              <span className="absolute inset-y-0 left-3 flex items-center text-base text-gray-600" aria-hidden="true">-$</span>
               {/* Not INPUT: it needs room on the left for the sign. */}
               <input
                 id="noPick"
@@ -229,7 +229,7 @@ export function CreateLeague() {
                 value={noPick}
                 onChange={(e) => setNoPick(e.target.value.replace(/[^0-9]/g, ""))}
                 onBlur={() => setNoPick(String(clampPenalty(noPick)))}
-                className={`w-full min-h-11 bg-white border border-gray-400 rounded-lg pl-8 pr-3 text-base sm:text-sm text-gray-900 ${FOCUS}`}
+                className={`w-full min-h-11 bg-white border border-gray-400 rounded-lg pl-8 pr-3 text-base text-gray-900 ${FOCUS}`}
               />
             </div>
             <p id="noPickHelp" className="text-sm text-gray-600">Points lost for each missed week. Up to $500,000.</p>

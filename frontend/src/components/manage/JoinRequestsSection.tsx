@@ -65,9 +65,9 @@ export function JoinRequestsSection({
       ) : pendingRequests.length === 0 ? (
         !league?.auto_accept_requests && <p className="text-sm text-gray-600">Nobody is waiting to join.</p>
       ) : (
-        <ul className="border-t border-gray-200 divide-y divide-gray-200">
+        <ul className="[&>:last-child]:pb-0 border-t border-gray-200 divide-y divide-gray-200">
           {pendingRequests.map((r) => (
-            <li key={r.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <li key={r.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
               <div className="flex-1 basis-32 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 break-words">{r.user.display_name}</p>
                 <p className="text-sm text-gray-600 break-words">{r.user.email}</p>

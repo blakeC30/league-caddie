@@ -22,7 +22,7 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 const BUTTON = `inline-flex items-center justify-center min-h-12 px-6 bg-green-800 hover:bg-green-900 text-white font-semibold rounded-lg transition-colors ${FOCUS}`;
 const BUTTON_ON_GREEN = `inline-flex items-center justify-center min-h-12 px-6 bg-white hover:bg-lime-100 text-green-900 font-semibold rounded-lg transition-colors ${FOCUS_ON_GREEN}`;
 const FOOTER_LINK = `inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg ${FOCUS_ON_GREEN}`;
-const HEADING = "text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight leading-tight text-balance";
+const HEADING = "text-3xl max-[380px]:text-[1.75rem] sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-balance";
 
 // ── Example data. Members are made up; tournament facts are real (March 2026). ──
 
@@ -167,7 +167,7 @@ function ExampleLeague() {
   const cell = "px-1.5 first:pl-2 last:pr-2 sm:px-2 sm:first:pl-3 sm:last:pr-3";
   return (
     <div className="bg-gray-50 rounded-xl p-3 sm:p-5 text-gray-900">
-      <p className="text-2xl font-semibold">{EXAMPLE.league}</p>
+      <p className="font-display text-2xl font-bold">{EXAMPLE.league}</p>
       <p className="mt-1 text-gray-600">Standings after {EXAMPLE.last.event}</p>
       <div className="mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white">
         <table className="w-full text-sm">
@@ -261,7 +261,7 @@ function PrizeHole() {
 function RoundHeading({ title, status }: { title: string; status: string }) {
   return (
     <div className="text-sm">
-      <p className="text-lg font-semibold">{title}</p>
+      <p className="font-display text-lg font-bold">{title}</p>
       <p className="text-green-100">{status}</p>
     </div>
   );
@@ -281,7 +281,7 @@ function ExamplePickList() {
           <Initials name={golfer} className={`w-10 h-10 text-sm ${used ? "grayscale" : ""}`} />
           <p className={`flex-1 font-semibold ${used ? "text-gray-600" : "text-gray-900"}`}>
             {golfer}
-            {used && <span className="block text-sm font-normal">Used at {used}</span>}
+            {used && <span className="block text-sm max-[380px]:text-xs font-normal">Used at {used}</span>}
           </p>
           {selected && <span className="text-sm font-semibold text-green-800">Selected</span>}
         </div>
@@ -365,7 +365,7 @@ export function Welcome() {
       {/* ── Header ── */}
       <header className="px-4 sm:px-6 bg-green-900 text-white">
         <div className="max-w-6xl mx-auto h-16 flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight whitespace-nowrap">
+          <span className="inline-flex items-center gap-2 font-display text-lg font-bold whitespace-nowrap">
             <FlagIcon className="w-5 h-5 flex-shrink-0 max-[382px]:hidden" />
             League Caddie
           </span>
@@ -397,10 +397,10 @@ export function Welcome() {
         </div>
         <div className="relative max-w-6xl mx-auto grid gap-10 md:gap-14 xl:grid-cols-[minmax(0,1fr)_620px] xl:gap-6">
           <div className="pt-[136px] md:pt-16 xl:pt-0 xl:self-center">
-            <h1 className="text-4xl md:text-[2.5rem] xl:text-[3.5rem] font-semibold leading-[1.06] tracking-tight max-xl:text-balance md:max-xl:max-w-[31rem]">
+            <h1 className="text-4xl md:text-[2.125rem] xl:text-[3.5rem] font-bold leading-[1.06] tracking-tight max-xl:text-balance md:max-xl:max-w-[31rem]">
               Run a fantasy golf league with your friends
             </h1>
-            <p className="mt-5 text-lg text-green-100 leading-relaxed max-w-md md:max-xl:max-w-[26rem]">
+            <p className="mt-5 text-lg text-green-100 leading-relaxed max-w-md md:max-xl:max-w-[24rem]">
               You and your friends each pick one PGA Tour pro a week. The prize money your pro wins is added to your score.
               League Caddie collects the picks, does the scoring and keeps the standings.
             </p>
@@ -438,7 +438,7 @@ export function Welcome() {
             <div className="mt-8 space-y-6">
               {STEPS.map(({ title, text }) => (
                 <div key={title}>
-                  <h3 className="text-2xl font-semibold tracking-tight text-green-800">{title}</h3>
+                  <h3 className="text-2xl font-bold tracking-tight text-green-800">{title}</h3>
                   <p className="mt-1 text-lg text-gray-700 leading-relaxed max-w-prose">{text}</p>
                 </div>
               ))}
@@ -446,7 +446,7 @@ export function Welcome() {
           </div>
           <Screen description={DESCRIPTIONS.picks} caption="The Players Championship, example league.">
             <div className="bg-white border border-gray-200 rounded-xl p-4 sm:p-5">
-              <p className="text-base font-semibold text-gray-900 mb-4">Who everyone picked</p>
+              <p className="font-display text-lg font-bold leading-tight text-gray-900 mb-4">Who everyone picked</p>
               <PickBarChart groups={PICKS} noPickMembers={EXAMPLE.noPick} isCompleted={false} myGolferName={EXAMPLE.pick} totalMembers={EXAMPLE.members} />
             </div>
           </Screen>
@@ -457,7 +457,7 @@ export function Welcome() {
       <section className="pb-16 sm:pb-24 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto">
           <div className="grid gap-5 lg:grid-cols-2 lg:gap-16 items-end">
-            <h2 className={HEADING}>One great pick can put you in first</h2>
+            <h2 className={HEADING}>One great pick can{"\u00a0"}put you in first</h2>
             <div className="space-y-3 text-lg text-gray-700 leading-relaxed">
               <p>
                 Cameron Young won The Players Championship in March and earned $4,500,000. In our example league only
@@ -476,7 +476,7 @@ export function Welcome() {
       <section className="py-16 sm:py-28 px-4 sm:px-6 bg-amber-300 text-green-950">
         <div className="max-w-6xl mx-auto grid gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16 items-center">
           <div>
-            <h2 className="text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.05] text-balance">
+            <h2 className="text-[2rem] sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] text-balance">
               You can only pick each pro once a season
             </h2>
             <div className="mt-6 space-y-4 text-lg leading-relaxed max-w-xl">
@@ -588,7 +588,7 @@ export function Welcome() {
                       <p className="mt-1 text-gray-700">Up to {t.member_limit.toLocaleString()} members</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-3xl font-semibold tabular-nums text-green-800">${(t.amount_cents / 100).toFixed(2)}</p>
+                      <p className="font-display text-3xl font-bold tabular-nums text-green-800">${(t.amount_cents / 100).toFixed(2)}</p>
                       <p className="text-sm text-gray-600">per league, per season</p>
                       <p className="text-sm text-gray-600">
                         as low as ${(t.amount_cents / t.member_limit / 100).toFixed(2)} each
@@ -656,7 +656,7 @@ export function Welcome() {
       <footer className="py-8 px-4 sm:px-6 bg-green-950">
         <div className="max-w-6xl mx-auto space-y-3">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-green-200">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+            <span className="inline-flex items-center gap-1.5 font-display font-bold text-white">
               <FlagIcon className="w-4 h-4 flex-shrink-0" />
               League Caddie
             </span>

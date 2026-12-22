@@ -62,7 +62,7 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
 
         return (
           <div key={pod.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-            <div className={`${TABLE_HEAD} px-4 py-2.5 flex items-center justify-between text-sm`}>
+            <div className={`${TABLE_HEAD} px-4 py-3 flex items-center justify-between text-sm`}>
               <span className="font-semibold">
                 Match {pod.bracket_position}
               </span>
@@ -75,9 +75,9 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  <th className="px-4 py-2 text-left font-medium text-gray-600">Member</th>
-                  <th className="px-4 py-2 text-left font-medium text-gray-600">Picks</th>
-                  <th className="px-4 py-2 text-right font-medium text-gray-600">Points</th>
+                  <th className="px-4 py-3 text-left font-medium text-gray-600">Member</th>
+                  <th className="px-4 py-3 text-left font-medium text-gray-600">Picks</th>
+                  <th className="px-4 py-3 text-right font-medium text-gray-600">Points</th>
                 </tr>
               </thead>
               <tbody>
@@ -92,13 +92,13 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                         isMe ? ROW_MINE : "bg-white"
                       }`}
                     >
-                      <td className="px-4 py-3 align-top">
+                      <td className="px-4 py-3.5 align-top">
                         <span className={`text-gray-900 ${isWinner || isMe ? "font-bold" : "font-medium"}`}>
                             {member.display_name}{isMe && <span className="sr-only"> (you)</span>}
                             {isWinner && <span className="block text-green-800">Won</span>}
                           </span>
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="px-4 py-3.5 align-top">
                         {picks.length > 0 ? (
                           <div className="space-y-0.5 text-gray-700">
                             {[...picks]
@@ -118,7 +118,7 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                           <span className="text-gray-600">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-top text-right tabular-nums font-semibold text-gray-900">
+                      <td className="px-4 py-3.5 align-top text-right tabular-nums font-semibold text-gray-900">
                         {member.total_points !== null
                           ? formatPoints(Math.round(member.total_points), false)
                           : <span className="text-gray-600 font-normal">—</span>}

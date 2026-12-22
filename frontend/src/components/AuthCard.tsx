@@ -11,7 +11,7 @@ export function AuthCard({ title, intro, tone = "go", children }: { title: React
   return (
     <main className="min-h-screen bg-green-900 px-4 sm:px-6 pt-6 sm:pt-20 pb-10">
       <div className="mx-auto max-w-md">
-        <Link to="/" className={`inline-flex items-center gap-2 min-h-11 mb-3 text-lg font-semibold tracking-tight text-white rounded-lg ${FOCUS_ON_GREEN}`}>
+        <Link to="/" className={`inline-flex items-center gap-2 min-h-11 mb-3 font-display text-lg font-bold text-white rounded-lg ${FOCUS_ON_GREEN}`}>
           <FlagIcon className="w-5 h-5 flex-shrink-0" />
           League Caddie
         </Link>

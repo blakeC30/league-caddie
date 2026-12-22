@@ -107,9 +107,9 @@ export function SendEmailSection({ leagueId, members }: SendEmailSectionProps) {
             {showHistory ? "Hide recent emails" : "Show recent emails"}
           </button>
           {showHistory && (
-            <ul className="divide-y divide-gray-200 text-sm">
+            <ul className="[&>:last-child]:pb-0 divide-y divide-gray-200 text-sm">
               {emailHistory.slice(0, 5).map((e) => (
-                <li key={e.id} className="py-3 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                <li key={e.id} className="py-3.5 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
                   <p className="min-w-0 font-medium text-gray-900 break-words">{e.subject}</p>
                   <p className="shrink-0 text-gray-600 tabular-nums">
                     {new Date(e.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, sent to {e.recipient_count}

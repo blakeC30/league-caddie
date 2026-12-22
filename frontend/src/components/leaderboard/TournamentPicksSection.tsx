@@ -493,17 +493,17 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                             key={row.userId}
                             className={`border-t border-gray-200 ${isMe ? `${ROW_MINE} font-bold` : "bg-white font-medium"}`}
                           >
-                            <td className="px-2.5 sm:px-4 py-3 text-gray-900">
+                            <td className="px-2.5 sm:px-4 py-3.5 text-gray-900">
                               {row.displayName}{isMe && <span className="sr-only"> (you)</span>}
                             </td>
-                            <td className="px-2.5 sm:px-4 py-3 text-gray-600">
+                            <td className="px-2.5 sm:px-4 py-3.5 text-gray-600">
                               {isNoPick ? (
                                 <span className="text-red-700">No pick</span>
                               ) : (
                                 row.golferName
                               )}
                             </td>
-                            <td className="px-2.5 sm:px-4 py-3 text-right tabular-nums">
+                            <td className="px-2.5 sm:px-4 py-3.5 text-right tabular-nums">
                               {renderEarningsCell(row)}
                             </td>
                           </tr>

@@ -21,9 +21,9 @@ export function fmtTeeTime(iso: string, startedOnBack: boolean | null): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (startedOnBack ? "*" : "");
 }
 
-/** "Thursday at 9:14 AM" */
+/** "Thursday at 9:14 AM", with the time kept on one line. */
 export function fmtTeeDay(iso: string): string {
-  return `${new Date(iso).toLocaleDateString("en-US", { weekday: "long" })} at ${fmtTeeTime(iso, null)}`;
+  return `${new Date(iso).toLocaleDateString("en-US", { weekday: "long" })} at ${fmtTeeTime(iso, null).replace(/\s/, "\u00a0")}`;
 }
 
 export function posLabel(e: LeaderboardEntry): string {

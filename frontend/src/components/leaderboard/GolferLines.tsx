@@ -8,7 +8,7 @@ export function GolferLines({ golfers }: { golfers: { pgaTourId: string; name: s
         <li key={g.pgaTourId} className="flex items-center gap-3">
           <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className="size-12" />
           <div className="min-w-0">
-            <p className="text-lg font-bold leading-snug">{g.name}</p>
+            <p className="font-display text-lg font-bold leading-tight">{g.name}</p>
             {g.note && <p className="tabular-nums">{g.note}</p>}
           </div>
         </li>

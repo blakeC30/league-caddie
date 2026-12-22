@@ -34,7 +34,7 @@ function Says({ label, title, children }: { label?: string; title: string; child
   return (
     <>
       {label && <p className="mb-1 font-semibold">{label}</p>}
-      <p className="text-3xl sm:text-4xl font-bold leading-tight">{title}</p>
+      <p className="font-display text-3xl sm:text-4xl font-bold leading-tight">{title}</p>
       {children && <div className="mt-2">{children}</div>}
     </>
   );
@@ -285,7 +285,7 @@ export function Dashboard() {
             <div className="min-w-0 flex-1">
               <h2 className="font-semibold">Playoff champion</h2>
               {/* Long names get a smaller size on phones so they don't break mid-word beside the trophy */}
-              <p className={`mt-1 font-bold leading-none break-words sm:text-6xl ${champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>
+              <p className={`mt-1 font-display font-bold leading-none break-words sm:text-6xl ${champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>
                 {champion.display_name}
               </p>
               {champion.total_points !== null && (
@@ -306,7 +306,7 @@ export function Dashboard() {
             photo={place && <Trophy place={place} className="size-20 sm:size-28" />}
             tournament={
               <>
-                <h2 className="text-2xl sm:text-3xl font-bold leading-tight">{winnerLine(rows, playoffSeeded ? "regular season" : "season")}</h2>
+                <h2 className="text-2xl sm:text-3xl font-bold leading-tight text-balance">{winnerLine(rows, playoffSeeded ? "regular season" : "season")}</h2>
                 <p className="mt-2 text-green-100">{season_year} season, {rows.length} member{rows.length === 1 ? "" : "s"}</p>
                 <ol className="mt-5 space-y-2">
                   {rows.slice(0, 3).map((row) => (
@@ -332,7 +332,7 @@ export function Dashboard() {
           >
             {me && (
               <>
-                <p className="text-lg font-bold">
+                <p className="font-display text-xl font-bold">
                   {iWonPlayoffs
                     ? "You won the playoffs!"
                     : iLostFinal
@@ -341,7 +341,7 @@ export function Dashboard() {
                     ? "You won!"
                     : `You ${me.is_tied ? "tied for" : "finished"} ${formatOrdinal(me.rank)}`}
                 </p>
-                <p>
+                <p className="mt-1">
                   {iWonPlayoffs || iLostFinal ? `${me.is_tied ? "Tied for " : ""}${formatOrdinal(me.rank)} of` : "Out of"} {rows.length} members {playoffSeeded ? "in the regular season" : "this season"}
                 </p>
                 <p className="mt-3 tabular-nums">{formatPoints(me.total_points, false)} in total</p>
@@ -382,7 +382,7 @@ export function Dashboard() {
 
       {/* The season board already shows the top three */}
       {!(isSeasonOver && standings) && (
-        <section className="space-y-3">
+        <section className="space-y-3 pt-2">
           <div className="flex items-center justify-between gap-x-4 flex-wrap">
             <div>
               <h2 className={SECTION_TITLE}>Standings</h2>

@@ -37,7 +37,7 @@ function Message({ tone, label, title, tournament, text, photo, leagueId, childr
     <div className="max-w-2xl mx-auto space-y-5">
       <Board tone={tone} photo={photo} tournament={<TournamentFacts tournament={tournament} />}>
         {label && <p className="mb-1 font-semibold">{label}</p>}
-        <h1 className="text-2xl sm:text-3xl font-bold leading-tight">{title}</h1>
+        <h1 className="text-2xl font-bold leading-tight">{title}</h1>
         <p className="mt-2">{text}</p>
       </Board>
       <div className="flex flex-wrap gap-3">

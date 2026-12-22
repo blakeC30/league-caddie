@@ -39,7 +39,7 @@ const minColumnWidth = (numRounds: number) => (numRounds > 3 ? 218 : 260);
 
 /** Vertical px per bracket slot (one round-1 match): header, member rows, their golfers, the rankings link and a gap. */
 function slotHeight(membersPerMatch: number, { picks = 0, link = false } = {}): number {
-  return 40 + membersPerMatch * (49 + picks * 40) + (link ? 69 : 0) + 28;
+  return 43 + membersPerMatch * (51 + picks * 40) + (link ? 69 : 0) + 28;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +130,7 @@ function BracketGrid({ rounds, numPodsRound1, slotH }: {
   const headingLines = 1 + Number(rounds.some((r) => r.tournamentName)) + Number(rounds.some((r) => r.status));
 
   return (
-    <div>
+    <div className="pt-2">
       {numRounds > 1 && (
         <p className={`mb-3 text-sm text-gray-600 ${HIDE_SWIPE_HINT[numRounds] ?? ""}`}>Swipe to see other rounds</p>
       )}
@@ -154,7 +154,7 @@ function BracketGrid({ rounds, numPodsRound1, slotH }: {
             return (
               <section key={r} aria-label={label}>
                 <div className={`text-sm ${headingLines === 3 ? "h-18" : headingLines === 2 ? "h-14" : "h-10"}`}>
-                  <h2 className="text-lg font-semibold text-gray-900">{label}</h2>
+                  <h2 className="text-lg leading-tight font-bold text-gray-900">{label}</h2>
                   {round.tournamentName && (
                     <p className="text-gray-600 truncate">{fmtTournamentName(round.tournamentName)}</p>
                   )}
@@ -682,7 +682,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
           <div>
             <h2 className="font-semibold">Playoff champion</h2>
             {/* Long names get a smaller size on phones so they don't break mid-word beside the trophy */}
-            <p className={`mt-1 font-bold leading-none sm:text-6xl break-words ${finalMatch.champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>{finalMatch.champion.display_name}</p>
+            <p className={`mt-1 font-display font-bold leading-none sm:text-6xl break-words ${finalMatch.champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>{finalMatch.champion.display_name}</p>
             <p className="mt-3 tabular-nums">
               {finalMatch.champion.total_points != null && `${formatPoints(Math.round(finalMatch.champion.total_points), false)} in the final`}
               {finalMatch.others.length > 0 && `, beating ${finalMatch.others.map((m) => m.display_name).join(", ")}`}
@@ -691,7 +691,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
           {totalRounds > 1 && (
             <ol className="max-md:order-last max-md:col-span-2 border-b border-green-600 text-sm">
               {championPath.filter((match) => match !== finalMatch).map(({ roundNumber, champion, others, best }) => (
-                <li key={roundNumber} className="flex items-baseline justify-between gap-4 border-t border-green-600 py-2.5">
+                <li key={roundNumber} className="flex items-baseline justify-between gap-4 border-t border-green-600 py-3">
                   <span className="min-w-0 break-words">
                     <span className="font-semibold">{roundName(roundNumber, totalRounds)}</span>
                     {others.length > 0 && ` beat ${others.map((m) => m.display_name).join(", ")}`}

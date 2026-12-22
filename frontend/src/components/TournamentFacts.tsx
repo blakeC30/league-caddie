@@ -15,7 +15,7 @@ export function TournamentFacts({ tournament, as: Name = "h2", extra, children }
   const note = [tournamentNote(tournament.status, tournament.effective_multiplier), extra].filter(Boolean).join(", ");
   return (
     <>
-      <Name className="text-2xl sm:text-3xl font-bold leading-tight">{fmtTournamentName(tournament.name)}</Name>
+      <Name className="font-display text-2xl sm:text-3xl font-bold leading-tight">{fmtTournamentName(tournament.name)}</Name>
       <p className="mt-2 text-green-100 tabular-nums">
         {formatDate(tournament.start_date)}–{formatDate(tournament.end_date)}
         {purse && `, ${purse} purse`}

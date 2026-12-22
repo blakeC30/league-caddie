@@ -29,7 +29,7 @@ function Setting({ label, children }: { label: string; children: React.ReactNode
   return (
     <div className="min-w-0">
       <dt className="text-sm text-green-100">{label}</dt>
-      <dd className="text-2xl font-bold tabular-nums">{children}</dd>
+      <dd className="font-display text-2xl font-bold tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -38,7 +38,7 @@ function RuleSection({ title, children }: { title: string; children: React.React
   return (
     <section className="grid gap-2 sm:grid-cols-[12rem_1fr] sm:gap-6 py-6">
       <h2 className={SECTION_TITLE}>{title}</h2>
-      <ul className="space-y-2.5 text-sm leading-relaxed text-gray-700 max-w-prose [&_strong]:text-gray-900">{children}</ul>
+      <ul className="space-y-2.5 text-sm text-gray-700 max-w-prose [&_strong]:text-gray-900">{children}</ul>
     </section>
   );
 }
@@ -110,7 +110,7 @@ export function LeagueRules() {
       {header}
 
       <section aria-label="Summary" className="rounded-xl bg-green-800 p-5 sm:p-8 text-white">
-        <p className="max-w-prose text-xl leading-relaxed">
+        <p className="max-w-prose text-xl leading-normal">
           Pick one golfer each week. You score the prize money they win. You can use each golfer once a season.{" "}
           {playoffs ? `The top ${playoffs.playoff_size} go into the playoffs.` : "Most points at the end wins."}
         </p>
@@ -121,7 +121,7 @@ export function LeagueRules() {
           {picksPerRound.length > 0 && (
             <Setting label="Playoff picks">
               {picksPerRound.map((n, i) => (
-                <span key={i} className="block text-base">Round {i + 1}, {n} {n === 1 ? "golfer" : "golfers"}</span>
+                <span key={i} className="block font-sans text-base tracking-normal">Round {i + 1}, {n} {n === 1 ? "golfer" : "golfers"}</span>
               ))}
             </Setting>
           )}

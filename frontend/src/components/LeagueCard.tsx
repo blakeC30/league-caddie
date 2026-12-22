@@ -156,7 +156,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
       title: "You missed this one",
       line: penalty === 0 ? `${name}, no points this week` : name,
       note,
-      right: !!penalty && <p className="shrink-0 text-2xl font-bold tabular-nums">{formatPoints(penalty, false)}</p>,
+      right: !!penalty && <p className="shrink-0 font-display text-2xl font-bold tabular-nums">{formatPoints(penalty, false)}</p>,
     };
   }
 
@@ -165,7 +165,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-xl bg-white shadow-md has-[h2_a:focus-visible]:outline-2 has-[h2_a:focus-visible]:outline-offset-2 has-[h2_a:focus-visible]:outline-green-800">
       <div className="flex flex-1 items-center bg-green-800 px-5 py-5 transition-colors group-hover:bg-green-900">
-        <h2 className="min-w-0 line-clamp-2 break-words text-xl font-bold leading-snug text-white">
+        <h2 className="min-w-0 line-clamp-2 break-words text-xl font-bold leading-tight text-white">
           {/* The ::after covers the card, so all of it opens the league. */}
           <Link to={`/leagues/${summary.league_id}`} className="outline-none after:absolute after:inset-0">{summary.league_name}</Link>
         </h2>
@@ -174,13 +174,13 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
       <div className="flex items-end justify-between gap-3 px-5 py-4 text-gray-900">
         <p>
           <span className="block text-sm text-gray-600">Points</span>
-          <span className="text-3xl font-bold tabular-nums">{points}</span>
+          <span className="font-display text-3xl font-bold tabular-nums">{points}</span>
         </p>
         {rank !== null ? (
           <p className="text-right">
             <span className="block text-sm text-gray-600">Rank</span>
-            <span className="text-3xl font-bold">{summary.is_tied ? formatRank(rank, true) : formatOrdinal(rank)}</span>
-            <span className="text-sm text-gray-600"> of {summary.member_count}</span>
+            <span className="font-display text-3xl font-bold">{summary.is_tied ? formatRank(rank, true) : formatOrdinal(rank)}</span>
+            <span className="ml-0.5 text-sm text-gray-600"> of {summary.member_count}</span>
           </p>
         ) : summary.member_count > 0 && (
           <p className="text-sm text-gray-600">{summary.member_count} {summary.member_count === 1 ? "member" : "members"}</p>
@@ -189,8 +189,8 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
 
       <div className={`flex min-h-28 items-center gap-3 px-5 ${STATUS[status].panel}`}>
         <div className="min-w-0 flex-1 py-4">
-          <p className="break-words text-lg font-bold leading-snug">{title}</p>
-          {line && <p className="break-words text-sm">{line}</p>}
+          <p className="break-words font-display text-lg font-bold leading-tight">{title}</p>
+          {line && <p className="mt-1 break-words text-sm">{line}</p>}
           {(note || canChange) && (
             <p className="flex flex-wrap gap-x-3 text-sm font-semibold">
               {note}

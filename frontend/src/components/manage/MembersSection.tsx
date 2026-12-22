@@ -3,7 +3,7 @@ import type { LeagueMember, LeaguePurchaseStatus, User } from "../../api/endpoin
 import { ClearableInput } from "../ClearableInput";
 import { useRemoveMember, useUpdateMemberRole } from "../../hooks/useLeague";
 import { MembersListSkeleton } from "../Skeleton";
-import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_TITLE, SECTION_LINK } from "../../styles";
 import type { ConfirmModalState } from "./shared";
 
 export interface MembersSectionProps {
@@ -82,7 +82,7 @@ export function MembersSection({
             type="button"
             aria-label={membersEditing ? "Done editing members" : "Edit members"}
             onClick={() => setMembersEditing(!membersEditing)}
-            className={TEXT_LINK}
+            className={SECTION_LINK}
           >
             {membersEditing ? "Done" : "Edit"}
           </button>
@@ -120,7 +120,7 @@ export function MembersSection({
             const isRowManager = m.role === "manager";
             const fullName = [m.user.first_name, m.user.last_name].filter(Boolean).join(" ");
             return (
-              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-sm ${isMe ? ROW_MINE : ""}`}>
+              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3.5 text-sm ${isMe ? ROW_MINE : ""}`}>
                 <div className="flex-1 basis-60 min-w-0">
                   <p className={`${isMe ? "font-bold" : "font-medium"} text-gray-900 break-words`}>
                     {m.user.display_name}

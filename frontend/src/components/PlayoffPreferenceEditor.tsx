@@ -193,7 +193,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
       {ranked.length > 0 ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-semibold text-gray-900">Your ranked list</h2>
+            <h2 className="text-base font-semibold text-gray-900">Your ranked list</h2>
             {requiredCount !== undefined && (
               <span className={`text-sm font-semibold tabular-nums ${ranked.length === requiredCount ? "text-green-800" : "text-gray-900"}`}>
                 {ranked.length}/{requiredCount}
@@ -288,7 +288,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
 
       {/* Search & add — hidden once the preference window has closed */}
       {!isWindowClosed && <div className="space-y-2 border-t border-gray-200 pt-5">
-        <h2 className="text-sm font-semibold text-gray-900">Add golfers</h2>
+        <h2 className="text-base font-semibold text-gray-900">Add golfers</h2>
         <ClearableInput
           placeholder="Search golfers…"
           aria-label="Search golfers"

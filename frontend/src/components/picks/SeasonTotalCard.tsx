@@ -118,10 +118,10 @@ function WeekChart({ weeks, top }: { weeks: Week[]; top: number }) {
       {shown && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-full z-10 mt-1 w-(--w) [--w:16rem] sm:[--w:20rem] rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700 shadow-lg"
+          className="pointer-events-none absolute top-full z-10 mt-1 w-(--w) [--w:16rem] sm:[--w:20rem] rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm text-gray-700 shadow-lg"
           style={{ left: `clamp(0px, ${open.center}px - var(--w) / 2, 100% - var(--w))` }}
         >
-          <p className="text-base font-bold leading-snug text-gray-900 break-words">{shown.golfer ?? "No pick"}</p>
+          <p className="font-display text-base font-bold leading-tight text-gray-900 break-words">{shown.golfer ?? "No pick"}</p>
           <p>{shown.name}</p>
           <p className="flex flex-wrap gap-x-3">
             {dates(shown)}
@@ -158,7 +158,7 @@ export function SeasonTotalCard({ weeks, place, hasPlayoffs }: SeasonTotalCardPr
     <div className="overflow-hidden rounded-xl">
       <div className="bg-green-800 text-white p-5 sm:p-8">
         <h2 className="font-semibold text-green-100">{hasPlayoffs ? "Regular season total" : "Season total"}</h2>
-        <p className="mt-1 text-[40px] sm:text-6xl font-bold leading-none tabular-nums">{formatPoints(total, false)}</p>
+        <p className="mt-1 font-display text-[40px] sm:text-6xl font-bold leading-none tabular-nums">{formatPoints(total, false)}</p>
         {place && <p className="mt-4 text-lg tabular-nums">{place}</p>}
       </div>
 

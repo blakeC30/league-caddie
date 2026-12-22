@@ -95,7 +95,7 @@ function Says({ label, title, children }: { label?: string; title: string; child
   return (
     <>
       {label && <p className="mb-1 font-semibold">{label}</p>}
-      <p className="text-3xl sm:text-4xl font-bold leading-tight tabular-nums">{title}</p>
+      <p className="font-display text-3xl sm:text-4xl font-bold leading-tight tabular-nums">{title}</p>
       {children && <div className="mt-2 tabular-nums">{children}</div>}
     </>
   );
@@ -404,7 +404,7 @@ export function TournamentDetail() {
               <p className="mt-1 text-sm text-gray-600">Check back closer to the start.</p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 pt-2">
               <h2 className={SECTION_TITLE}>Round 1 tee times</h2>
               {hasBackNine && <p className="text-sm text-gray-600">* starts on hole 10</p>}
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200">
@@ -719,22 +719,22 @@ export function TournamentDetail() {
             <table className="w-full text-sm">
               <thead className={TABLE_HEAD}>
                 <tr>
-                  <th className="pl-3 sm:pl-4 pr-1 py-2.5 text-left font-medium">Pos</th>
-                  <th className="px-2 py-2.5 text-left font-medium">Golfer</th>
-                  <th className="px-1 sm:px-3 py-2.5 text-center font-medium">Score</th>
+                  <th className="pl-3 sm:pl-4 pr-1 py-3 text-left font-medium">Pos</th>
+                  <th className="px-2 py-3 text-left font-medium">Golfer</th>
+                  <th className="px-1 sm:px-3 py-3 text-center font-medium">Score</th>
                   {isLive ? (
                     <>
-                      <th className="px-1 sm:px-2 py-2.5 text-center font-medium">Thru</th>
-                      <th className="px-1 sm:px-2 py-2.5 text-center font-medium">Today</th>
+                      <th className="px-1 sm:px-2 py-3 text-center font-medium">Thru</th>
+                      <th className="px-1 sm:px-2 py-3 text-center font-medium">Today</th>
                     </>
                   ) : (
-                    <th className="pl-1 pr-3 py-2.5 text-right font-medium">Earnings</th>
+                    <th className="pl-1 pr-3 py-3 text-right font-medium">Earnings</th>
                   )}
                   {[1, 2, 3, 4].map((r) => (
-                    <th key={r} className="px-2 py-2.5 text-center font-medium min-w-10">R{r}</th>
+                    <th key={r} className="px-2 py-3 text-center font-medium min-w-10">R{r}</th>
                   ))}
                   {playoffRoundNums.map((r, i) => (
-                    <th key={r} className="px-2 py-2.5 text-center font-medium min-w-10">
+                    <th key={r} className="px-2 py-3 text-center font-medium min-w-10">
                       {playoffRoundNums.length === 1 ? "PO" : `PO${i + 1}`}
                     </th>
                   ))}
@@ -790,7 +790,7 @@ export function TournamentDetail() {
                         </td>
 
                         {/* Golfer */}
-                        <td className="px-2 py-1">
+                        <td className="px-2 py-1.5">
                           <GolferCell
                             {...(canExpand && { type: "button" as const, "aria-expanded": isExpanded })}
                             className={`flex flex-col justify-center gap-1 w-full min-h-11 text-left rounded-lg ${canExpand ? `cursor-pointer ${FOCUS_INSET}` : ""}`}
