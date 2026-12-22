@@ -1,41 +1,61 @@
 /**
- * StandingsTable — displays league standings rows.
+ * StandingsTable — the season standings, on the dashboard and the standings page.
  */
 
-import { useParams } from "react-router-dom";
+import { Fragment } from "react";
 import type { StandingsRow } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
 import { TABLE_HEAD } from "../styles";
+import { formatOrdinal } from "../utils";
 import { StandingsTr } from "./leaderboard/StandingsTr";
 
 interface Props {
+  leagueId: string;
+  /** Everyone, best first. */
   rows: StandingsRow[];
-  limit?: number; // show only top N rows (undefined = all)
+  /** The rows of the current page or search. Without it: the top five, then you. */
+  shown?: StandingsRow[];
 }
 
-export function StandingsTable({ rows, limit }: Props) {
+export function StandingsTable({ leagueId, rows, shown }: Props) {
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const { leagueId } = useParams<{ leagueId: string }>();
-  const displayed = limit ? rows.slice(0, limit) : rows;
+  const myIndex = rows.findIndex((r) => r.user_id === currentUserId);
+  const visible = shown ?? rows.filter((_, i) => i < 5 || i === myIndex);
+  // The members left out between fifth place and you
+  const skipped = shown ? [] : rows.slice(5, Math.max(myIndex, 5));
+  const from = skipped[0]?.rank;
+  const to = skipped[skipped.length - 1]?.rank;
 
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-      <table className="min-w-full text-sm">
-        <thead className={TABLE_HEAD}>
+      <table className="w-full">
+        <thead className={`${TABLE_HEAD} text-sm`}>
           <tr>
-            <th className="px-4 py-2.5 text-left font-medium w-12">Pos</th>
-            <th className="px-4 py-2.5 text-left font-medium">Member</th>
-            <th className="px-4 py-2.5 text-right font-medium">Points</th>
+            <th className="w-14 pl-3 sm:pl-5 pr-2 py-3 text-left font-semibold">Rank</th>
+            <th className="pr-3 py-3 text-left font-semibold">Member</th>
+            <th className="hidden sm:table-cell px-3 py-3 text-right font-semibold">Behind leader</th>
+            <th className="pl-2 pr-3 sm:pr-5 py-3 text-right font-semibold">Points</th>
           </tr>
         </thead>
         <tbody>
-          {displayed.map((row, i) => (
-            <StandingsTr key={row.user_id} row={row} isMe={row.user_id === currentUserId} stripe={i % 2 !== 0} leagueId={leagueId} />
+          {visible.map((row, i) => (
+            <Fragment key={row.user_id}>
+              {i === 5 && from !== undefined && to !== undefined && (
+                <tr className="border-t border-gray-200">
+                  <td colSpan={4} className="px-3 sm:px-5 py-2 text-sm text-gray-600">
+                    {formatOrdinal(from)}{to !== from && ` to ${formatOrdinal(to)}`}
+                  </td>
+                </tr>
+              )}
+              <StandingsTr row={row} leaderPoints={rows[0].total_points} isMe={row.user_id === currentUserId} leagueId={leagueId} />
+            </Fragment>
           ))}
-          {displayed.length === 0 && (
+          {visible.length === 0 && (
             <tr>
-              <td colSpan={3} className="px-4 py-6 text-gray-600">
-                No standings yet. They appear once a tournament is complete.
+              <td colSpan={4} className="px-4 py-6 text-sm text-gray-600">
+                {rows.length > 0
+                  ? "No members match your search."
+                  : "No standings yet. Points are added when a tournament’s prize money is official."}
               </td>
             </tr>
           )}

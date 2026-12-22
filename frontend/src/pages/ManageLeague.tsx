@@ -11,6 +11,7 @@ import { Navigate, useParams } from "react-router-dom";
 import {
   useLeague,
   useLeagueMembers,
+  useIsManager,
   useLeaguePurchase,
   useLeagueTournaments,
   usePendingRequests,
@@ -25,8 +26,9 @@ import {
 import { useAuthStore } from "../store/authStore";
 import { REQUIRED_ROUNDS } from "../components/manage/constants";
 import { type ConfirmModalState } from "../components/manage/shared";
+import { LoadError } from "../components/LoadError";
 import { Modal } from "../components/Modal";
-import { BUTTON, BUTTON_SECONDARY, FOCUS, PAGE_TITLE } from "../styles";
+import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, PAGE_TITLE, TEXT_LINK } from "../styles";
 import {
   InviteLinkSection,
   LeagueSettingsSection,
@@ -40,18 +42,20 @@ import {
   DangerZoneSection,
 } from "../components/manage";
 
+const statusOf = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status;
+
 export function ManageLeague() {
   const { leagueId } = useParams<{ leagueId: string }>();
   const currentUser = useAuthStore((s) => s.user);
 
-  const { data: league } = useLeague(leagueId!);
+  const { data: league, isError: leagueFailed, refetch: refetchLeague } = useLeague(leagueId!);
 
   useEffect(() => {
     document.title = "Manage league — League Caddie";
   }, []);
-  const { data: members, isLoading } = useLeagueMembers(leagueId!);
+  const { data: members, isLoading, error: membersError, refetch: refetchMembers } = useLeagueMembers(leagueId!);
 
-  const { data: pendingRequests } = usePendingRequests(leagueId!);
+  const { data: pendingRequests, isError: requestsFailed, refetch: refetchRequests } = usePendingRequests(leagueId!);
 
   const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
 
@@ -59,8 +63,8 @@ export function ManageLeague() {
   // Tournament schedule data
   // ---------------------------------------------------------------------------
 
-  const { data: allTournaments } = useTournaments();
-  const { data: leagueTournaments, isLoading: scheduleLoading } = useLeagueTournaments(leagueId!);
+  const { data: allTournaments, isError: tournamentsFailed, refetch: refetchTournaments } = useTournaments();
+  const { data: leagueTournaments, isLoading: scheduleLoading, isError: scheduleFailed, refetch: refetchSchedule } = useLeagueTournaments(leagueId!);
 
   const hasInProgressTournament = (leagueTournaments ?? []).some(
     (t) => t.status === "in_progress"
@@ -103,7 +107,7 @@ export function ManageLeague() {
   // ---------------------------------------------------------------------------
   // Playoff data
   // ---------------------------------------------------------------------------
-  const { data: playoffConfig, isError: playoffConfigNotFound } = usePlayoffConfig(leagueId!);
+  const { data: playoffConfig, error: playoffConfigError, refetch: refetchPlayoffConfig } = usePlayoffConfig(leagueId!);
   const { data: bracket } = useBracket(leagueId!);
 
   // True when the first playoff round's pick window has opened.
@@ -170,10 +174,11 @@ export function ManageLeague() {
   // ---------------------------------------------------------------------------
   // Auth guard
   // ---------------------------------------------------------------------------
-  const myMembership = members?.find((m) => m.user_id === currentUser?.id);
-  const isManager = myMembership?.role === "manager";
+  const isManager = useIsManager(leagueId!);
+  // Without a plan the member list is refused. The manager still has to reach the plan to buy one.
+  const locked = !members && statusOf(membersError) === 402;
 
-  if (!isLoading && members !== undefined && !isManager) {
+  if (isManager === false) {
     return <Navigate to={`/leagues/${leagueId}`} replace />;
   }
 
@@ -184,6 +189,8 @@ export function ManageLeague() {
       league={league}
       leagueId={leagueId!}
       pendingRequests={pendingRequests}
+      loadFailed={requestsFailed}
+      onRetry={refetchRequests}
       onConfirm={setConfirmModal}
     />
   );
@@ -214,11 +221,7 @@ export function ManageLeague() {
             <button
               type="button"
               onClick={() => { confirmModal.onConfirm(); setConfirmModal(null); }}
-              className={
-                confirmModal.danger
-                  ? `inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`
-                  : BUTTON
-              }
+              className={confirmModal.danger ? BUTTON_DANGER : BUTTON}
             >
               {confirmModal.confirmLabel}
             </button>
@@ -229,6 +232,13 @@ export function ManageLeague() {
       <div className="space-y-1">
         <h1 className={PAGE_TITLE}>Manage league</h1>
         <p className="text-sm text-gray-600 break-words">{league?.name}</p>
+        {isManager && !locked && (
+          <nav aria-label="Sections on this page" className="flex flex-wrap justify-between gap-x-2 sm:justify-start sm:gap-x-5">
+            {["Members", "Schedule", "Playoffs", "Settings", "Email"].map((name) => (
+              <a key={name} href={`#${name.toLowerCase()}`} className={TEXT_LINK}>{name}</a>
+            ))}
+          </nav>
+        )}
       </div>
 
       {isManager && needsPlan && leaguePlan}
@@ -236,54 +246,91 @@ export function ManageLeague() {
       {isManager && league && <InviteLinkSection league={league} />}
       {isManager && !someoneWaiting && joinRequests}
 
-      <MembersSection
-        leagueId={leagueId!}
-        members={members}
-        isLoading={isLoading}
-        isManager={!!isManager}
-        currentUser={currentUser}
-        purchase={purchase}
-        onConfirm={setConfirmModal}
-      />
+      {!locked && (
+        <div id="members" className="scroll-mt-4">
+          {membersError && !members ? (
+            <LoadError what="your members" onRetry={refetchMembers} />
+          ) : (
+            <MembersSection
+              leagueId={leagueId!}
+              members={members}
+              isLoading={isLoading}
+              isManager={!!isManager}
+              currentUser={currentUser}
+              purchase={purchase}
+              onConfirm={setConfirmModal}
+            />
+          )}
+        </div>
+      )}
+
+      {isManager && !locked && (
+        <>
+          <div id="schedule" className="scroll-mt-4">
+            {(tournamentsFailed && !allTournaments) || (scheduleFailed && !leagueTournaments) ? (
+              <LoadError what="your schedule" onRetry={() => { refetchTournaments(); refetchSchedule(); }} />
+            ) : (
+              <TournamentScheduleSection
+                leagueId={leagueId!}
+                allTournaments={allTournaments}
+                leagueTournaments={leagueTournaments}
+                isLoading={scheduleLoading}
+                isScheduleLocked={isScheduleLocked}
+                playoffConfig={playoffConfig}
+                hasInProgressTournament={hasInProgressTournament}
+                nextUpcomingTournamentId={nextUpcomingTournamentId}
+                savedPlayoffRoundMap={savedPlayoffRoundMap}
+                hasPlayoffScheduleError={hasPlayoffScheduleError}
+                editingEligibleFutureTournaments={editingEligibleFutureTournaments}
+                onSelectedIdsChange={setEditingSelectedIds}
+                onMultipliersChange={setEditingMultipliers}
+              />
+            )}
+          </div>
+          <div id="playoffs" className="scroll-mt-4">
+            {/* 404 only means playoffs were never set up. */}
+            {playoffConfigError && !playoffConfig && statusOf(playoffConfigError) !== 404 ? (
+              <LoadError what="your playoff settings" onRetry={refetchPlayoffConfig} />
+            ) : (
+              <PlayoffConfigSection
+                leagueId={leagueId!}
+                playoffConfig={playoffConfig}
+                playoffConfigNotFound={!!playoffConfigError}
+                bracket={bracket}
+                members={members}
+                eligibleFutureTournaments={eligibleFutureTournaments}
+                playoffFullyLocked={playoffFullyLocked}
+                poInProgressRound={poInProgressRound}
+                poReviseField={poReviseField}
+                poReviseFieldLoading={poReviseFieldLoading}
+                onConfirm={setConfirmModal}
+              />
+            )}
+          </div>
+        </>
+      )}
 
       {isManager && (
+        <div id="settings" className="scroll-mt-4">
+          {leagueFailed && !league ? (
+            <LoadError what="your settings" onRetry={refetchLeague} />
+          ) : (
+            <LeagueSettingsSection league={league} leagueId={leagueId!} />
+          )}
+        </div>
+      )}
+
+      {isManager && !locked && (
         <>
-          <TournamentScheduleSection
-            leagueId={leagueId!}
-            allTournaments={allTournaments}
-            leagueTournaments={leagueTournaments}
-            isLoading={scheduleLoading}
-            isScheduleLocked={isScheduleLocked}
-            playoffConfig={playoffConfig}
-            hasInProgressTournament={hasInProgressTournament}
-            nextUpcomingTournamentId={nextUpcomingTournamentId}
-            savedPlayoffRoundMap={savedPlayoffRoundMap}
-            hasPlayoffScheduleError={hasPlayoffScheduleError}
-            editingEligibleFutureTournaments={editingEligibleFutureTournaments}
-            onSelectedIdsChange={setEditingSelectedIds}
-            onMultipliersChange={setEditingMultipliers}
-          />
-          <PlayoffConfigSection
-            leagueId={leagueId!}
-            playoffConfig={playoffConfig}
-            playoffConfigNotFound={playoffConfigNotFound}
-            bracket={bracket}
-            members={members}
-            eligibleFutureTournaments={eligibleFutureTournaments}
-            playoffFullyLocked={playoffFullyLocked}
-            poInProgressRound={poInProgressRound}
-            poReviseField={poReviseField}
-            poReviseFieldLoading={poReviseFieldLoading}
-            onConfirm={setConfirmModal}
-          />
-          <LeagueSettingsSection league={league} leagueId={leagueId!} />
           <RevisePickSection
             leagueId={leagueId!}
             members={members}
             leagueTournaments={leagueTournaments}
             playoffConfig={playoffConfig}
           />
-          <SendEmailSection leagueId={leagueId!} members={members} />
+          <div id="email" className="scroll-mt-4">
+            <SendEmailSection leagueId={leagueId!} members={members} />
+          </div>
         </>
       )}
 

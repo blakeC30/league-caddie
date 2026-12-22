@@ -6,12 +6,15 @@ import {
   useUpdateLeague,
 } from "../../hooks/useLeague";
 import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, SECTION_TITLE } from "../../styles";
+import { LoadError } from "../LoadError";
 import type { ConfirmModalState } from "./shared";
 
 export interface JoinRequestsSectionProps {
   league: League | undefined;
   leagueId: string;
   pendingRequests: LeagueMember[] | undefined;
+  loadFailed: boolean;
+  onRetry: () => void;
   onConfirm: (modal: ConfirmModalState) => void;
 }
 
@@ -19,6 +22,8 @@ export function JoinRequestsSection({
   league,
   leagueId,
   pendingRequests,
+  loadFailed,
+  onRetry,
   onConfirm,
 }: JoinRequestsSectionProps) {
   const approveRequest = useApproveRequest(leagueId);
@@ -26,16 +31,13 @@ export function JoinRequestsSection({
   const updateLeague = useUpdateLeague(leagueId);
   const [approveError, setApproveError] = useState("");
 
+  if (loadFailed && !pendingRequests) return <LoadError what="your join requests" onRetry={onRetry} />;
+
   return (
     <section className={`${CARD} space-y-4`}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className={SECTION_TITLE}>
-          Join requests
-          {pendingRequests && pendingRequests.length > 0 && (
-            <span className="ml-2 inline-block text-sm font-semibold bg-amber-100 text-amber-900 px-2 rounded-full tabular-nums">
-              {pendingRequests.length}
-            </span>
-          )}
+          Join requests{!!pendingRequests?.length && ` (${pendingRequests.length})`}
         </h2>
         {league && (
           <button
@@ -56,9 +58,11 @@ export function JoinRequestsSection({
           {!league.auto_accept_requests && " You can still approve or deny people who already asked."}
         </p>
       ) : league?.auto_accept_requests && (
-        <p className="text-sm text-gray-600">New members join straight away, without your approval.</p>
+        <p className="text-sm text-gray-600">New members join right away, without your approval.</p>
       )}
-      {!pendingRequests || pendingRequests.length === 0 ? (
+      {!pendingRequests ? (
+        <p role="status" className="text-sm text-gray-600">Loading join requests…</p>
+      ) : pendingRequests.length === 0 ? (
         !league?.auto_accept_requests && <p className="text-sm text-gray-600">Nobody is waiting to join.</p>
       ) : (
         <ul className="border-t border-gray-200 divide-y divide-gray-200">

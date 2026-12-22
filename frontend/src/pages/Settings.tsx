@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { usersApi, type League } from "../api/endpoints";
 import { useAuth } from "../hooks/useAuth";
 import { useAuthStore } from "../store/authStore";
-import { useMyLeagues, useLeaveLeague, useLeagueMembers } from "../hooks/useLeague";
+import { useMyLeagues, useLeaveLeague, useIsManager } from "../hooks/useLeague";
 import { SkeletonBlock } from "../components/Skeleton";
 import { formatDateLong as formatDate } from "../utils";
 import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
@@ -37,7 +37,7 @@ function EmailSwitch({ label, help, checked, disabled, onChange }: {
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`w-full min-h-11 py-3 flex items-center justify-between gap-6 text-left disabled:opacity-60 rounded-lg ${FOCUS}`}
+      className={`w-full min-h-11 py-3 flex items-center justify-between gap-6 text-left disabled:opacity-60 ${FOCUS}`}
     >
       <span>
         <span className="block text-sm font-medium text-gray-900">{label}</span>
@@ -50,18 +50,15 @@ function EmailSwitch({ label, help, checked, disabled, onChange }: {
   );
 }
 
-// Extracted so each row can call useLeagueMembers independently (hook rules).
+// Extracted so each row can call useIsManager independently (hook rules).
 function LeagueRow({
   league,
-  userId,
   isEditing,
 }: {
   league: League;
-  userId: string;
   isEditing: boolean;
 }) {
-  const { data: members } = useLeagueMembers(league.id);
-  const isManager = members?.some((m) => m.user_id === userId && m.role === "manager") ?? false;
+  const isManager = useIsManager(league.id);
 
   const { mutate: leaveLeague, isPending, error, reset } = useLeaveLeague();
   const [confirming, setConfirming] = useState(false);
@@ -105,7 +102,9 @@ function LeagueRow({
 
   return (
     <li className="min-h-14 py-1 flex items-center justify-between gap-4">
-      <span className="min-w-0 break-words text-sm font-medium text-gray-900">{league.name}</span>
+      <Link to={`/leagues/${league.id}`} className={`${TEXT_LINK} min-w-0`}>
+        <span className="min-w-0 break-words">{league.name}</span>
+      </Link>
       {!isEditing ? (
         <Link to={`/leagues/${league.id}/rules`} aria-label={`Rules for ${league.name}`} className={`${TEXT_LINK} shrink-0`}>
           Rules
@@ -152,7 +151,7 @@ export function Settings() {
   const [managerEmailsLoading, setManagerEmailsLoading] = useState(false);
   const [emailError, setEmailError] = useState(false);
 
-  const { data: leagues, isLoading: leaguesLoading } = useMyLeagues();
+  const { data: leagues, isLoading: leaguesLoading, isError: leaguesError, refetch: refetchLeagues } = useMyLeagues();
   const [isEditingLeagues, setIsEditingLeagues] = useState(false);
 
   function cancelProfileEditing() {
@@ -232,7 +231,7 @@ export function Settings() {
   }
 
   return (
-    <div className="space-y-6 max-w-xl mx-auto">
+    <div className="space-y-6 max-w-2xl mx-auto">
       <h1 className={PAGE_TITLE}>Settings</h1>
 
       <section className={`${CARD} space-y-4`}>
@@ -360,6 +359,11 @@ export function Settings() {
           <div className="space-y-3">
             {Array.from({ length: 3 }, (_, i) => <SkeletonBlock key={i} className="h-10" />)}
           </div>
+        ) : leaguesError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-x-4 text-sm text-red-700">
+            We couldn't load your leagues.
+            <button type="button" onClick={() => refetchLeagues()} className={TEXT_LINK}>Try again</button>
+          </div>
         ) : !leagues?.length ? (
           <p className="text-sm text-gray-600">You're not in any leagues yet.</p>
         ) : (
@@ -368,7 +372,6 @@ export function Settings() {
               <LeagueRow
                 key={league.id}
                 league={league}
-                userId={user!.id}
                 isEditing={isEditingLeagues}
               />
             ))}

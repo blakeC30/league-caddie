@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { League } from "../../api/endpoints";
 import { useDeleteLeague } from "../../hooks/useLeague";
 import { useNavigate } from "react-router-dom";
-import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS, INPUT, SECTION_TITLE } from "../../styles";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, INPUT, SECTION_TITLE } from "../../styles";
 
 export interface DangerZoneSectionProps {
   league: League | undefined;
@@ -46,7 +46,7 @@ export function DangerZoneSection({ league, leagueId }: DangerZoneSectionProps) 
                 });
               }}
               disabled={deleteConfirmText !== league?.name || deleteLeague.isPending}
-              className={`inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`}
+              className={BUTTON_DANGER}
             >
               {deleteLeague.isPending ? "Deleting…" : "Delete for good"}
             </button>

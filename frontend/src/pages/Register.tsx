@@ -49,6 +49,10 @@ export function Register() {
       setError("Please enter a password.");
       return;
     }
+    if (password.length < 8) {
+      setError("Your password needs at least 8 characters.");
+      return;
+    }
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -60,36 +64,24 @@ export function Register() {
       await register(email, password, displayName, firstName, lastName);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      setError(msg ?? "Registration failed. Please try again.");
+      setError(msg ?? "Your account wasn't created. Try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <AuthCard art title={invited ? "Create an account to join" : "Create your account"}>
-      <p className="text-sm text-gray-600">
-        {invited ? "It's free. Next you'll go back to your invite." : "It's free. You only pay if you start a league."}
-      </p>
-
-      <p className="text-sm text-gray-600">
-        By creating an account, with Google or your email, you agree to our{" "}
-        <Link to="/terms" target="_blank" className={INLINE_LINK}>
-          Terms of Service
-        </Link>{" "}
-        and{" "}
-        <Link to="/privacy" target="_blank" className={INLINE_LINK}>
-          Privacy Policy
-        </Link>
-        .
-      </p>
-
+    <AuthCard
+      title={invited ? "Create an account to join" : "Create your account"}
+      intro={invited ? "It's free. Next you'll go back to your invite." : "It's free. You only pay if you start a league."}
+    >
       <div className="flex justify-center">
         <GoogleLogin
           onSuccess={(cred) => {
             if (cred.credential) loginWithGoogle(cred.credential).catch(() => setGoogleError("Google sign-in failed."));
           }}
           onError={() => setGoogleError("Google sign-in failed.")}
+          text="signup_with"
           width="100%"
         />
       </div>
@@ -176,6 +168,18 @@ export function Register() {
       </form>
 
       <p className="text-sm text-gray-600">
+        By creating an account, with Google or your email, you agree to our{" "}
+        <Link to="/terms" target="_blank" className={INLINE_LINK}>
+          Terms of Service
+        </Link>{" "}
+        and{" "}
+        <Link to="/privacy" target="_blank" className={INLINE_LINK}>
+          Privacy Policy
+        </Link>
+        .
+      </p>
+
+      <p className="-my-3 text-sm text-gray-600">
         Already have an account?{" "}
         <Link to={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className={TEXT_LINK}>
           Sign in

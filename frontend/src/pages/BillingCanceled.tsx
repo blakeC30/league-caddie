@@ -21,12 +21,15 @@ export function BillingCanceled() {
   }, []);
 
   return (
-    <AuthCard title="Checkout canceled">
-      <p className="text-sm text-gray-600">
-        {leagueId
+    <AuthCard
+      tone="redo"
+      title="Checkout canceled"
+      intro={
+        leagueId
           ? "You haven't been charged and your league hasn't changed."
-          : "You haven't been charged and the league wasn't created. You can start it again from My leagues."}
-      </p>
+          : "You haven't been charged and the league wasn't created. You can start it again from My leagues."
+      }
+    >
       <Link to={leagueId ? `/leagues/${leagueId}` : "/leagues"} className={`${BUTTON} w-full`}>
         {leagueId ? "Back to league" : "Back to my leagues"}
       </Link>

@@ -12,6 +12,7 @@
  * States (inside JoinLeagueForm):
  *   - Loading: fetching preview
  *   - Invalid link: 404 from preview fetch
+ *   - Couldn't load: any other failed preview fetch, with a retry
  *   - Already approved: show "already a member" card with link to league
  *   - Pending: show status + option to cancel the request
  *   - No relationship: show confirm/cancel form
@@ -20,6 +21,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { useAuthStore } from "../store/authStore";
 import { useJoinByCode, useJoinPreview, useCancelMyRequest, useMyLeagues, useMyRequests } from "../hooks/useLeague";
 import { AuthCard, AuthError } from "../components/AuthCard";
 import { Spinner } from "../components/Spinner";
@@ -50,7 +52,8 @@ export function JoinLeague() {
 
 function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   const navigate = useNavigate();
-  const { data: preview, isLoading, isError } = useJoinPreview(inviteCode);
+  const user = useAuthStore((state) => state.user);
+  const { data: preview, isLoading, error, refetch } = useJoinPreview(inviteCode);
   const joinByCode = useJoinByCode();
   const cancelRequest = useCancelMyRequest();
   const { data: leagues } = useMyLeagues();
@@ -69,12 +72,21 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
     );
   }
 
-  if (isError || !preview) {
+  if (!preview && (error as { response?: { status?: number } } | null)?.response?.status !== 404) {
     return (
-      <AuthCard title="This invite link doesn't work">
-        <p className="text-sm text-gray-600">Check that you have the whole link, or ask your league manager for it again.</p>
+      <AuthCard tone="redo" title="We couldn't load your invite" intro="Check your connection and try again.">
+        <button onClick={() => refetch()} className={`${BUTTON} w-full`}>
+          Try again
+        </button>
+      </AuthCard>
+    );
+  }
+
+  if (!preview) {
+    return (
+      <AuthCard tone="redo" title="This invite link doesn't work" intro="Check that you have the whole link, or ask your league manager for it again.">
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Back to my leagues
+          Go to my leagues
         </Link>
       </AuthCard>
     );
@@ -84,10 +96,9 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   // Users who already have a pending request can still see their status + withdraw.
   if (!preview.accepting_requests && preview.user_status === null) {
     return (
-      <AuthCard title={`${preview.name} isn't taking new members`}>
-        <p className="text-sm text-gray-600">Ask the league manager if you think you should be in.</p>
+      <AuthCard tone="redo" title={`${preview.name} isn't taking new members`} intro="Ask the league manager if you think you should be in.">
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Back to my leagues
+          Go to my leagues
         </Link>
       </AuthCard>
     );
@@ -96,10 +107,13 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   // League cap reached and user has no existing relationship — block the request.
   if (atLeagueCap && preview.user_status === null) {
     return (
-      <AuthCard title="You're already in 5 leagues">
-        <p className="text-sm text-gray-600">That includes requests you're waiting on. Leave a league or withdraw a request to join this one.</p>
+      <AuthCard
+        tone="redo"
+        title="You're already in 5 leagues"
+        intro="That includes requests you're waiting on. Leave a league or withdraw a request to join this one."
+      >
         <Link to="/leagues" className={`${BUTTON} w-full`}>
-          Back to my leagues
+          Go to my leagues
         </Link>
       </AuthCard>
     );
@@ -144,10 +158,14 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
 
   if (isPending) {
     return (
-      <AuthCard title="Request sent">
-        <p role="status" className="text-sm text-gray-600 break-words">
-          {preview.name} will appear in My leagues once the manager accepts you.
-        </p>
+      <AuthCard
+        title="Request sent"
+        intro={
+          <span role="status" className="break-words">
+            {preview.name} will appear in My leagues once the manager accepts you.
+          </span>
+        }
+      >
         {showWithdrawConfirm ? (
           <div className="space-y-3">
             <p className="text-sm text-gray-900">Withdraw your request? You can ask to join again later.</p>
@@ -164,9 +182,9 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
         ) : (
           <div>
             <Link to="/leagues" className={`${BUTTON} w-full`}>
-              Back to my leagues
+              Go to my leagues
             </Link>
-            <button onClick={() => setShowWithdrawConfirm(true)} className={`${TEXT_LINK} mt-2`}>
+            <button onClick={() => setShowWithdrawConfirm(true)} className={`${TEXT_LINK} mt-2 -mb-3`}>
               Withdraw request
             </button>
           </div>
@@ -176,18 +194,22 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   }
 
   return (
-    <AuthCard title={`Join ${preview.name}`}>
-      <div className="space-y-3 text-sm text-gray-600">
-        <p>
-          {preview.member_count} member{preview.member_count !== 1 ? "s" : ""}
-        </p>
-        <p>Pick one golfer each week. The prize money they win is added to your score. It's free to play.</p>
-        <p>
-          {preview.auto_accept_requests
-            ? "You'll be in straight away."
-            : "The league manager approves new members. You'll get in once they accept."}
-        </p>
-      </div>
+    <AuthCard
+      title={
+        <>
+          <span className="block text-base font-medium">Join</span> {preview.name}
+        </>
+      }
+      intro={
+        <span role="status">
+          {preview.member_count} member{preview.member_count !== 1 ? "s" : ""}.{" "}
+          {preview.auto_accept_requests ? "You'll be in right away." : "The manager approves each request."}
+        </span>
+      }
+    >
+      <p className="text-sm text-gray-600">
+        Pick one golfer each week. The prize money they win is added to your score. It's free to play.
+      </p>
       {joinError && <AuthError>{joinError}</AuthError>}
       <div className="space-y-3">
         <button onClick={handleConfirm} disabled={joinByCode.isPending} className={`${BUTTON} w-full`}>
@@ -199,6 +221,7 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
           Not now
         </Link>
       </div>
+      {user && <p className="text-sm text-gray-600 break-words">You're signed in as {user.display_name}.</p>}
     </AuthCard>
   );
 }

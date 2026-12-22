@@ -7,17 +7,28 @@
  */
 
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import type { LeagueSummary } from "../api/endpoints";
 import { LeagueCard } from "../components/LeagueCard";
+import { LoadError } from "../components/LoadError";
+import { Modal } from "../components/Modal";
 import { useLeagueSummaries, useMyRequests, useCancelMyRequest } from "../hooks/useLeague";
 import { useAppConfig } from "../hooks/useAppConfig";
 import { useAuthStore } from "../store/authStore";
 import { SkeletonBlock } from "../components/Skeleton";
-import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE } from "../styles";
+import { BUTTON_ON_DARK, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE } from "../styles";
+
+/** True when the member can still pick, or rank golfers for a playoff round, and hasn't. */
+function needsPick(s: LeagueSummary): boolean {
+  const t = s.current_tournament;
+  if (!t || !s.pick_window_open || s.playoff_scoring_pending) return false;
+  if (s.is_playoff_week) return s.is_in_playoffs && !s.playoff_rankings_saved && s.my_playoff_picks.length === 0 && t.status === "scheduled";
+  return !s.my_pick && (t.status === "scheduled" || !t.all_r1_teed_off);
+}
 
 export function Leagues() {
   const navigate = useNavigate();
-  const { data: summaries, isLoading, isError } = useLeagueSummaries();
+  const { data: summaries, isLoading, isError, refetch } = useLeagueSummaries();
   const { data: pendingRequests } = useMyRequests();
   const cancelRequest = useCancelMyRequest();
   const { data: appConfig } = useAppConfig();
@@ -45,27 +56,23 @@ export function Leagues() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <h1 className={PAGE_TITLE}>
         {empty && !createBlocked && !atLeagueCap ? "Start or join a league" : "My leagues"}
       </h1>
 
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-5 md:grid-cols-2">
           {Array.from({ length: 2 }, (_, i) => (
-            <div key={i} className={`${CARD} space-y-4`}>
-              <SkeletonBlock className="h-5 w-40" />
-              <SkeletonBlock className="h-6 w-48" />
-              <SkeletonBlock className="h-4 w-56" />
-            </div>
+            <SkeletonBlock key={i} className="h-72" />
           ))}
         </div>
       ) : isError ? (
-        <p role="alert" className="text-sm text-red-700">Your leagues couldn't be loaded. Refresh the page to try again.</p>
+        <LoadError what="your leagues" onRetry={refetch} />
       ) : summaries && summaries.length > 0 ? (
-        <div className={summaries.length === 1 ? "" : "grid gap-4 sm:grid-cols-2"}>
-          {summaries.map((s) => (
-            <LeagueCard key={s.league_id} summary={s} />
+        <div className="grid gap-5 md:grid-cols-2">
+          {[...summaries].sort((a, b) => Number(needsPick(b)) - Number(needsPick(a))).map((s) => (
+            <LeagueCard key={s.league_id} summary={s} needsPick={needsPick(s)} />
           ))}
         </div>
       ) : null}
@@ -92,44 +99,35 @@ export function Leagues() {
         </section>
       )}
 
-      {/* Start / join. The main thing on the page when the list is empty, a quiet row under it otherwise. */}
       {atLeagueCap ? (
         <p className="border-t border-gray-200 pt-6 text-sm text-gray-600">
           You're in 5 leagues, the most allowed, counting requests you're waiting on. Leave one or withdraw a request to add another.
         </p>
       ) : (
-        <div className={empty ? "grid gap-4 sm:grid-cols-2" : "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-gray-200 pt-6"}>
+        <div className="grid gap-5 md:grid-cols-2">
           {createBlocked ? (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-gray-600 md:col-span-2">
               New leagues aren't open to the public yet. You can still join one with an invite.
             </p>
           ) : (
-            <section className={empty ? `${CARD} flex flex-col items-start gap-4` : ""}>
-              {empty && (
-                <div className="flex-1 space-y-1">
-                  <h2 className={SECTION_TITLE}>Start a league</h2>
-                  <p className="text-sm text-gray-600">
-                    Choose the tournaments, pay once for the season and invite your friends. They play free.
-                  </p>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => navigate("/leagues/new")}
-                className={empty ? `${BUTTON} w-full sm:w-auto` : BUTTON_SECONDARY}
-              >
-                Start a league
-              </button>
+            <section
+              className={`flex flex-col items-start justify-between gap-4 ${empty ? "rounded-xl bg-green-800 p-5 sm:p-6 text-white" : CARD}`}
+            >
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold">Start a league</h2>
+                <p className={`text-sm ${empty ? "text-green-100" : "text-gray-600"}`}>
+                  Choose the tournaments, pay once for the season and invite your friends. They play free.
+                </p>
+              </div>
+              <Link to="/leagues/new" className={empty ? BUTTON_ON_DARK : BUTTON_SECONDARY}>Start a league</Link>
             </section>
           )}
 
-          <section className={empty ? `${CARD} space-y-4` : "sm:w-96"}>
-            {empty && (
-              <div className="space-y-1">
-                <h2 className={SECTION_TITLE}>Join a league</h2>
-                <p className="text-sm text-gray-600">Paste the invite link or code you were sent.</p>
-              </div>
-            )}
+          <section className={`${CARD} flex flex-col justify-between gap-4`}>
+            <div className="space-y-1">
+              <h2 className={SECTION_TITLE}>Join a league</h2>
+              <p className="text-sm text-gray-600">Paste the invite link or code you were sent.</p>
+            </div>
             <form onSubmit={handleJoin} className="flex gap-2">
               <input
                 type="text"
@@ -147,42 +145,26 @@ export function Leagues() {
         </div>
       )}
 
-      {/* Withdraw confirmation */}
       {withdrawLeagueId && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="withdraw-title"
-          onKeyDown={(e) => { if (e.key === "Escape") setWithdrawLeagueId(null); }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-        >
-          <div className="bg-white rounded-xl shadow-lg w-full max-w-sm p-5 sm:p-6 space-y-4">
-            <h2 id="withdraw-title" className={SECTION_TITLE}>Withdraw your request?</h2>
-            <p className="text-sm text-gray-600">
-              You won't join {withdrawLeagueName} unless you ask again.
-            </p>
-            {cancelRequest.isError && (
-              <p role="alert" className="text-sm text-red-700">Your request couldn't be withdrawn. Try again.</p>
-            )}
-            <div className="flex justify-end gap-3">
-              <button type="button" autoFocus onClick={() => setWithdrawLeagueId(null)} className={BUTTON_SECONDARY}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  cancelRequest.mutate(withdrawLeagueId, {
-                    onSuccess: () => setWithdrawLeagueId(null),
-                  });
-                }}
-                disabled={cancelRequest.isPending}
-                className={`inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`}
-              >
-                {cancelRequest.isPending ? "Withdrawing…" : "Withdraw"}
-              </button>
-            </div>
+        <Modal title="Withdraw your request?" onClose={() => setWithdrawLeagueId(null)}>
+          <p className="text-sm text-gray-600">You won't join {withdrawLeagueName} unless you ask again.</p>
+          {cancelRequest.isError && (
+            <p role="alert" className="text-sm text-red-700">Your request couldn't be withdrawn. Try again.</p>
+          )}
+          <div className="flex justify-end gap-3">
+            <button type="button" autoFocus onClick={() => setWithdrawLeagueId(null)} className={BUTTON_SECONDARY}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => cancelRequest.mutate(withdrawLeagueId, { onSuccess: () => setWithdrawLeagueId(null) })}
+              disabled={cancelRequest.isPending}
+              className={`inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`}
+            >
+              {cancelRequest.isPending ? "Withdrawing…" : "Withdraw"}
+            </button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

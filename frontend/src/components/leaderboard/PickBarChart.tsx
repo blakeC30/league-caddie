@@ -64,14 +64,11 @@ export function PickBarChart({ groups, noPickMembers, isCompleted, myGolferName,
 
   const maxCount = Math.max(...bars.map((b) => b.count), 1);
 
-  // Color scheme consistent with the site's green palette:
-  //   dark green  = current user's pick (matches header/button style — "this is yours")
-  //   light green = all other golfers (soft, clearly secondary)
-  //   muted red   = no pick submitted
+  // Darkest green is the current user's pick, red is no pick.
   function barColor(b: Bar): string {
-    if (b.label === "No pick") return "bg-red-300";
-    if (myGolferName && b.fullName === myGolferName) return "bg-green-800";
-    return "bg-green-300";
+    if (b.label === "No pick") return "bg-red-400";
+    if (myGolferName && b.fullName === myGolferName) return "bg-green-900";
+    return "bg-green-600";
   }
 
   function labelColor(b: Bar): string {

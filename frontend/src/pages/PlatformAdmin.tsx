@@ -186,15 +186,10 @@ export function PlatformAdmin() {
         {statsLoading ? (
           <SkeletonBlock className="h-64" />
         ) : stats ? (
-          <>
-            {/* The only figure that needs action, so it leads when there are any. */}
-            {stats.open_webhook_failures > 0 && (
-              <p role="alert" className="flex items-baseline justify-between gap-4 bg-red-50 border border-red-200 rounded-xl px-5 py-4 font-semibold text-red-700">
-                Webhook Failures
-                <span className="text-2xl tabular-nums">{stats.open_webhook_failures.toLocaleString()}</span>
-              </p>
-            )}
             <div className={`${CARD} grid gap-x-10 gap-y-6 sm:grid-cols-2`}>
+              <p className={`sm:col-span-2 flex justify-between gap-4 text-sm font-semibold tabular-nums ${stats.open_webhook_failures > 0 ? "text-red-700" : "text-gray-900"}`}>
+                Webhook Failures <span>{stats.open_webhook_failures.toLocaleString()}</span>
+              </p>
               <StatRows
                 title="Leagues"
                 rows={[
@@ -222,7 +217,6 @@ export function PlatformAdmin() {
                   ["Completed", stats.tournaments_completed],
                   ["In Progress", stats.tournaments_in_progress],
                   ["Scheduled", stats.tournaments_scheduled],
-                  ...(stats.open_webhook_failures === 0 ? [["Webhook Failures", 0] as [string, number]] : []),
                 ]}
               />
               {stats.leagues_by_tier.length === 0 ? (
@@ -237,7 +231,6 @@ export function PlatformAdmin() {
                 />
               )}
             </div>
-          </>
         ) : (
           <p role="alert" className="text-sm text-red-700">Failed to load stats.</p>
         )}
@@ -272,7 +265,7 @@ export function PlatformAdmin() {
           <pre
             className={`mt-4 text-xs rounded-lg p-4 overflow-auto max-h-64 ${
               syncStatus === "error"
-                ? "bg-red-50 text-red-700 border border-red-200"
+                ? "bg-gray-50 text-red-700 border border-gray-200"
                 : "bg-gray-50 text-gray-700 border border-gray-200"
             }`}
           >
@@ -532,7 +525,7 @@ export function PlatformAdmin() {
         </button>
 
         {importPicksResult && (
-          <pre className={`text-xs p-4 rounded-lg overflow-x-auto ${importPicksStatus === "error" ? "bg-red-50 text-red-700" : "bg-gray-50 text-gray-700"}`}>
+          <pre className={`text-xs p-4 rounded-lg overflow-x-auto ${importPicksStatus === "error" ? "bg-gray-50 text-red-700" : "bg-gray-50 text-gray-700"}`}>
             {importPicksResult}
           </pre>
         )}

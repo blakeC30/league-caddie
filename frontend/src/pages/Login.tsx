@@ -46,19 +46,16 @@ export function Login() {
   }
 
   return (
-    <AuthCard art title={invited ? "Sign in to see your invite" : "Sign in"}>
-      {invited && (
-        <p className="text-sm text-gray-600">
-          New to League Caddie? Create a free account and you'll come straight back to your invite.
-        </p>
-      )}
-
-      {sessionExpired && (
-        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-          You've been signed out. Sign in again to continue.
-        </p>
-      )}
-
+    <AuthCard
+      title={invited ? "Sign in to see your invite" : "Welcome back"}
+      intro={
+        sessionExpired
+          ? "You've been signed out. Sign in again to continue."
+          : invited
+          ? "New to League Caddie? Create a free account and you'll come straight back to your invite."
+          : "Sign in to make this week's pick."
+      }
+    >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <AuthField
           id="email"
@@ -79,7 +76,7 @@ export function Login() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <Link to="/forgot-password" className={TEXT_LINK}>
+          <Link to="/forgot-password" className={`${TEXT_LINK} -mb-3`}>
             Forgot your password?
           </Link>
         </div>
@@ -125,7 +122,7 @@ export function Login() {
       </p>
 
       {!invited && (
-        <p className="text-sm text-gray-600">
+        <p className="-my-3 text-sm text-gray-600">
           New here?{" "}
           <Link to={registerHref} className={TEXT_LINK}>
             Create an account

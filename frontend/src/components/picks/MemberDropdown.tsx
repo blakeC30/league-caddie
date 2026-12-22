@@ -131,7 +131,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
                       setDebouncedSearch("");
                     }}
                     className={`${MENU_ITEM} ${
-                      m.user_id === viewingUserId ? "bg-green-50 text-green-900 font-medium" : "hover:bg-gray-50 text-gray-900"
+                      m.user_id === viewingUserId ? "bg-stone-100 font-semibold text-gray-900" : "hover:bg-gray-50 text-gray-900"
                     }`}
                   >
                     <span className="truncate">{m.user.display_name}</span>

@@ -11,11 +11,12 @@ import { useAuthStore } from "../store/authStore";
 import { useStripePricing } from "../hooks/useLeague";
 import { CourseArt, PrizeGreen, PrizeLane, PrizeRough } from "../components/CourseArt";
 import { FlagIcon } from "../components/FlagIcon";
+import { Medal } from "../components/Medal";
 import { PlayoffBracketCard } from "../components/PlayoffBracketCard";
 import { PickBarChart } from "../components/leaderboard/PickBarChart";
 import { authApi, usersApi, type GolferPickGroup, type PlayoffPodOut } from "../api/endpoints";
 import { BUTTON as APP_BUTTON, BUTTON_DANGER, CARD, FOCUS_ON_GREEN, SECTION_TITLE, TABLE_HEAD } from "../styles";
-import { formatPoints, rankClass } from "../utils";
+import { formatPoints } from "../utils";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-900";
 const BUTTON = `inline-flex items-center justify-center min-h-12 px-6 bg-green-800 hover:bg-green-900 text-white font-semibold rounded-lg transition-colors ${FOCUS}`;
@@ -40,7 +41,7 @@ const DESCRIPTIONS = {
   picks: "Bar chart of the league’s 12 picks: Scheffler 4, Fleetwood 2, Åberg 1, Lowry 1, McIlroy 1, Schauffele 1 (Sam’s pick), Young 1 and one member with no pick.",
   pickList: "Example pick list: Jordan Spieth and Xander Schauffele are marked used, Tony Finau is selected, and Patrick Cantlay and Viktor Hovland are available.",
   joinRequests: "Example join requests panel: Chris and Amy are waiting, each with Approve and Deny.",
-  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in round one, so Sam plays Ellie in round two, where rankings are open: each ranks 4 golfers and gets 2.",
+  bracket: "Example bracket: Ellie beat Dave and Sam beat Mike in the semifinals, so Sam plays Ellie in the final, where rankings are open: each ranks 4 golfers and gets 2.",
 };
 
 const STANDINGS = [
@@ -151,14 +152,6 @@ function Initials({ name, className }: { name: string; className: string }) {
   );
 }
 
-function Check({ className }: { className: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-    </svg>
-  );
-}
-
 /** Short amounts on phones, full from sm up, like the app's standings. */
 function Points({ value, prefix = "" }: { value: number; prefix?: string }) {
   return (
@@ -180,7 +173,7 @@ function ExampleLeague() {
         <table className="w-full text-sm">
           <thead className={`${TABLE_HEAD} whitespace-nowrap`}>
             <tr>
-              <th className={`${cell} py-2.5 text-left font-medium`}>Pos</th>
+              <th className={`${cell} py-2.5 text-left font-medium`}>Rank</th>
               <th className={`${cell} py-2.5 text-left font-medium`}>Player and pick</th>
               <th className={`${cell} py-2.5 text-right font-medium`}>This week</th>
               <th className={`${cell} py-2.5 text-right font-medium`}>Total</th>
@@ -188,8 +181,8 @@ function ExampleLeague() {
           </thead>
           <tbody>
             {STANDINGS.map(({ name, golfer, week, total }, i) => (
-              <tr key={name} className={`border-t border-gray-100 whitespace-nowrap ${i % 2 ? "bg-gray-50" : ""}`}>
-                <td className={`${cell} py-3 tabular-nums ${rankClass(i + 1)}`}>{i + 1}</td>
+              <tr key={name} className="border-t border-gray-200 whitespace-nowrap">
+                <td className={`${cell} py-3`}><Medal rank={i + 1} /></td>
                 <td className={`${cell} py-3`}>
                   <p className="text-base font-semibold leading-tight">{name}</p>
                   <p className="mt-0.5 text-xs sm:text-[13px] text-gray-600"><span className="max-sm:hidden">picked </span>{golfer}</p>
@@ -271,22 +264,16 @@ function ExamplePickList() {
       {PICK_LIST.map(({ golfer, used, selected }) => (
         <div
           key={golfer}
-          className={`flex items-center gap-3 px-4 py-3 rounded-lg border ${
-            used
-              ? "border-gray-200 bg-gray-50"
-              : selected
-              ? "border-green-600 bg-green-50 ring-2 ring-green-600"
-              : "border-gray-200 bg-white"
+          className={`min-h-16 flex items-center gap-4 px-4 py-2 rounded-lg border ${
+            used ? "border-gray-200 bg-gray-100" : selected ? "border-green-700 bg-white ring-2 ring-green-700" : "border-gray-200 bg-white"
           }`}
         >
-          <Initials name={golfer} className={`w-10 h-10 text-sm ${used ? "opacity-40" : ""}`} />
-          <p className={`flex-1 font-medium ${used ? "text-gray-600" : "text-gray-900"}`}>{golfer}</p>
-          {used && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700">Used</span>}
-          {selected && (
-            <span className="w-5 h-5 rounded-full bg-green-700 text-white flex items-center justify-center">
-              <Check className="w-3 h-3" />
-            </span>
-          )}
+          <Initials name={golfer} className={`w-10 h-10 text-sm ${used ? "grayscale" : ""}`} />
+          <p className={`flex-1 font-semibold ${used ? "text-gray-600" : "text-gray-900"}`}>
+            {golfer}
+            {used && <span className="block text-sm font-normal">Used this season</span>}
+          </p>
+          {selected && <span className="text-sm font-semibold text-green-800">Selected</span>}
         </div>
       ))}
     </div>
@@ -298,8 +285,7 @@ function ExampleJoinRequests() {
   return (
     <div className={`${CARD} space-y-4`}>
       <p className={SECTION_TITLE}>
-        Join requests
-        <span className="ml-2 inline-block text-sm font-semibold bg-amber-100 text-amber-900 px-2 rounded-full tabular-nums">{EXAMPLE.joinRequests.length}</span>
+        Join requests ({EXAMPLE.joinRequests.length})
       </p>
       <div className="border-t border-gray-200 divide-y divide-gray-200">
         {EXAMPLE.joinRequests.map((name) => (
@@ -370,7 +356,7 @@ export function Welcome() {
       <header className="px-4 sm:px-6 bg-green-900 text-white">
         <div className="max-w-6xl mx-auto h-16 flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight whitespace-nowrap">
-            <FlagIcon className="w-5 h-5 flex-shrink-0" />
+            <FlagIcon className="w-5 h-5 flex-shrink-0 max-[382px]:hidden" />
             League Caddie
           </span>
           <nav className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
@@ -382,7 +368,7 @@ export function Welcome() {
             </Link>
             <Link
               to="/register"
-              className={`inline-flex items-center min-h-11 px-3 sm:px-4 text-sm font-semibold text-green-900 bg-white hover:bg-lime-100 rounded-lg transition-colors whitespace-nowrap ${FOCUS_ON_GREEN}`}
+              className={`inline-flex max-[359px]:hidden items-center min-h-11 px-3 sm:px-4 text-sm font-semibold text-green-900 bg-white hover:bg-lime-100 rounded-lg transition-colors whitespace-nowrap ${FOCUS_ON_GREEN}`}
             >
               Start a league
             </Link>
@@ -559,10 +545,10 @@ export function Welcome() {
             <div className="grid gap-4 sm:grid-cols-2 sm:items-center">
               <div className="space-y-4">
                 {SEMIFINALS.map((p) => (
-                  <PlayoffBracketCard key={p.id} pod={p} leagueId="" currentUserId="" roundNumber={1} picksPerPlayer={2} />
+                  <PlayoffBracketCard key={p.id} pod={p} leagueId="" currentUserId="" title={`Semifinal ${p.bracket_position}`} picksPerPlayer={2} />
                 ))}
               </div>
-              <PlayoffBracketCard pod={FINAL} leagueId="" currentUserId="" roundNumber={2} picksPerPlayer={2} />
+              <PlayoffBracketCard pod={FINAL} leagueId="" currentUserId="" title="Final" picksPerPlayer={2} />
             </div>
           </Screen>
         </div>

@@ -28,7 +28,7 @@ export function InviteLinkSection({ league }: InviteLinkSectionProps) {
           {!league.accepting_requests
             ? "New join requests are paused, so nobody can use this link until you reopen them."
             : league.auto_accept_requests
-            ? "Send this link to your friends. Anyone who opens it can join straight away."
+            ? "Send this link to your friends. Anyone who opens it can join right away."
             : "Send this link to your friends. You approve each person before they join."}
         </p>
       </div>

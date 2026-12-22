@@ -82,8 +82,8 @@ export function LeaguePlanSection({
         </p>
       ) : !purchase?.paid_at ? (
         <>
-          <p className="text-sm px-4 py-3 rounded-lg bg-amber-50 text-amber-900">
-            This league has no plan for this season. Picks and standings open once it does.
+          <p className="text-sm px-4 py-3 rounded-lg bg-stone-100 text-gray-900">
+            <strong>This league has no plan for this season.</strong> Picks and standings open once it does.
           </p>
           {starter ? (
             <button type="button" onClick={() => handleQuickPurchase("starter")} disabled={billingLoading} className={BUTTON}>
@@ -112,13 +112,13 @@ export function LeaguePlanSection({
                         type="button"
                         aria-pressed={t === selected}
                         onClick={() => setUpgradeSelectedTier(t.tier)}
-                        className={`p-4 text-left text-sm text-gray-600 rounded-lg border transition-colors ${FOCUS} ${
-                          t === selected ? "border-green-800 bg-green-50" : "border-gray-300 bg-white hover:border-gray-500"
+                        className={`flex flex-col items-start p-4 text-left text-sm text-gray-600 bg-white rounded-lg border transition-colors ${FOCUS} ${
+                          t === selected ? "border-transparent ring-2 ring-green-700" : "border-gray-300 hover:border-gray-500"
                         }`}
                       >
                         <span className="block font-semibold text-gray-900">{tierName(t.tier)}</span>
                         <span className="block text-lg font-semibold text-gray-900 tabular-nums">{dollars(upgradeCost(t))} to upgrade</span>
-                        <span className="block mt-1">Up to {t.member_limit.toLocaleString()} members, about {dollars(t.amount_cents / t.member_limit)} each</span>
+                        <span className="block mt-1">Up to {t.member_limit.toLocaleString()} members, as low as {dollars(t.amount_cents / t.member_limit)} each</span>
                         <span className="block">Full price {dollars(t.amount_cents)} a season</span>
                       </button>
                     ))}

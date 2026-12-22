@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { leaguesApi, stripeApi, usersApi } from "../api/endpoints";
+import { useAuthStore } from "../store/authStore";
 import type { LeagueEmailOut, LeaguePurchaseEvent, LeaguePurchaseStatus, PricingTier, SendLeagueEmailRequest } from "../api/endpoints";
 
 export function useLeagueSummaries() {
@@ -49,6 +50,22 @@ export function useLeagueMembers(leagueId: string) {
     queryFn: () => leaguesApi.members(leagueId),
     enabled: !!leagueId,
   });
+}
+
+/**
+ * Whether the signed-in user manages this league. Undefined until it is known.
+ * The member list is refused (402) while a league has no plan, so the summaries answer then.
+ */
+export function useIsManager(leagueId: string): boolean | undefined {
+  const userId = useAuthStore((s) => s.user?.id);
+  const { data: members, isError } = useLeagueMembers(leagueId);
+  const { data: summaries } = useQuery({
+    queryKey: ["leagueSummaries"],
+    queryFn: () => usersApi.leagueSummaries(),
+    enabled: isError,
+  });
+  if (members) return members.some((m) => m.user_id === userId && m.role === "manager");
+  return summaries && (summaries.find((s) => s.league_id === leagueId)?.is_manager ?? false);
 }
 
 export function useCreateLeague() {

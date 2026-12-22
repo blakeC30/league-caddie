@@ -23,9 +23,9 @@ src/
 │   └── authStore.ts    # Zustand: { token, user, setAuth, setToken, clearAuth }
 ├── hooks/
 │   ├── useAuth.ts      # Auth actions (login, register, logout, session bootstrap)
-│   ├── useLeague.ts    # All league/membership/join/tournament-schedule hooks
+│   ├── useLeague.ts    # League, membership, join and schedule hooks, plus useIsManager(leagueId): use it for every manager check
 │   ├── usePick.ts      # Tournaments, picks, standings hooks
-│   └── usePlayoff.ts   # Playoff config, bracket, draft, pod, preferences hooks
+│   └── usePlayoff.ts   # Playoff config, bracket, draft, pod, preferences hooks, plus usePlayoffMatch ("Semifinal against Chris A.")
 ├── pages/
 │   ├── Welcome.tsx         # Public landing page — shown at / for unauthenticated visitors
 │   ├── Login.tsx
@@ -45,40 +45,47 @@ src/
 │   ├── JoinLeague.tsx      # Invite-link landing page (auth gate + confirm form)
 │   ├── Roster.tsx          # League member roster — display name, first/last name, email, join date
 │   ├── Settings.tsx        # User account settings — display name, first/last name, league membership
-│   ├── Pricing.tsx         # Public pricing tiers — standalone page (no Layout), reads ?league_id=
 │   ├── BillingSuccess.tsx  # Post-Stripe success page — standalone (no Layout), reads ?session_id & ?league_id
 │   ├── BillingCanceled.tsx # Post-Stripe cancel page — standalone (no Layout), reads ?league_id
 │   ├── PrivacyPolicy.tsx   # Public legal page — standalone (no Layout)
 │   ├── TermsOfService.tsx  # Public legal page — standalone (no Layout)
+│   ├── NotFound.tsx        # Any unknown address
 │   └── PlatformAdmin.tsx   # Platform admin only — data sync trigger
 ├── components/
-│   ├── Layout.tsx              # Auth-guarded shell — top nav, mobile bottom tab bar, auth gate
+│   ├── Layout.tsx              # Auth-guarded shell — top nav, mobile bottom tab bar, auth gate; leaves a league for /leagues only on a 403 or 404
 │   ├── AuthCard.tsx            # Green page frame for pages outside Layout (sign-in, join, billing, 404), plus AuthField and AuthError
 │   ├── LeagueCard.tsx          # League card on Leagues page (rank, points, tournament info)
 │   ├── PickForm.tsx            # Golfer selection (used by MakePick)
 │   ├── GolferCard.tsx          # Selectable golfer row inside PickForm
-│   ├── GolferAvatar.tsx        # Circular headshot from ESPN CDN with fallback initials
+│   ├── GolferAvatar.tsx        # Golfer photo in a circle, any size; falls back to initials
 │   ├── StandingsTable.tsx      # Standings table (used by Dashboard + Leaderboard)
-│   ├── TournamentBadge.tsx     # Status/multiplier/playoff badges + dates (compact mode for picks)
+│   ├── TournamentFacts.tsx     # A tournament's status, dates and purse as text on a board
+│   ├── ClearableInput.tsx      # Search box with a clear button
 │   ├── CourseArt.tsx          # Landing page artwork (hole, prize money fairways) and all of its motion
 │   ├── FlagIcon.tsx            # Golf flag SVG icon used in nav and empty states
 │   ├── Skeleton.tsx            # Skeleton loading components for all major pages
 │   ├── SortButton.tsx          # Sortable column header button (`onGreen` in table headers)
-│   ├── StatCard.tsx            # One label and number, no box of its own (`onGreen` on a board)
+│   ├── Board.tsx               # Tournament half + status half; `tone` colors come from STATUS in styles.ts
+│   ├── Medal.tsx               # A rank in the standings; a small colored circle for the top three
+│   ├── Trophy.tsx              # Gold, silver or bronze trophy (`place`) in a white circle
+│   ├── LoadError.tsx           # "We couldn't load …" card with Try again; use it whenever a query has isError
+│   ├── BackLink.tsx            # Chevron link back to the dashboard (or another named page)
+│   ├── StatCard.tsx            # One number and its label, no box of its own (`onGreen` on a board)
 │   ├── Spinner.tsx             # Fallback loading spinner (secondary pages)
 │   ├── ErrorBoundary.tsx       # React error boundary wrapper
 │   ├── Toaster.tsx             # Toast notification system
 │   ├── Modal.tsx              # Window over the page, built on <dialog> (focus, Escape and backdrop close handled)
-│   ├── PlayoffBracketCard.tsx  # Match card on the landing page; PlayoffBracket draws its own MatchCard
-│   ├── PlanRequired.tsx       # Shown instead of a league page while the league has no paid plan
+│   ├── PlayoffBracketCard.tsx  # One playoff match; the landing page is its only user
+│   ├── PlanRequired.tsx       # Shown instead of a league page while the league has no paid plan. Finds the member's role itself. Every page whose data returns 402 needs it, including Roster and Rules
 │   ├── PlayoffPreferenceEditor.tsx # Reusable ranked preference list editor (supports team events)
 │   ├── picks/                  # Pick-related sub-components
 │   │   ├── PicksTable.tsx      # Season pick history cards with sort/filter
-│   │   ├── SeasonTotalCard.tsx  # Green board with the season total; put PicksStatCards inside it
-│   │   ├── PicksStatCards.tsx   # Four figures in a row (picks made, missed cuts, best pick, average)
+│   │   ├── SeasonTotalCard.tsx  # Green board: season total, one bar per tournament, four stats
 │   │   └── MemberDropdown.tsx   # Member selector for viewing other members' picks
 │   ├── leaderboard/            # Leaderboard sub-components
 │   │   ├── StandingsTr.tsx      # Standings table row
+│   │   ├── GolferLines.tsx      # A golfer's live or final result lines on the tournament board
+│   │   ├── scores.ts            # Score, place and scorecard wording and colors
 │   │   ├── PickBarChart.tsx     # Pick distribution bar chart
 │   │   ├── TournamentPicksSection.tsx # Tournament picks breakdown
 │   │   └── PlayoffRoundBreakdown.tsx  # Playoff round summary
@@ -88,6 +95,7 @@ src/
 │       ├── JoinRequestsSection.tsx
 │       ├── InviteLinkSection.tsx
 │       ├── TournamentScheduleSection.tsx
+│       ├── MultiplierPicker.tsx # 1×, 1.5×, 2× buttons, also used by CreateLeague
 │       ├── PlayoffConfigSection.tsx
 │       ├── LeaguePlanSection.tsx
 │       ├── RevisePickSection.tsx
@@ -122,7 +130,7 @@ src/
 /leagues/:leagueId/playoff      → PlayoffBracket (all members — bracket view, pod draft, preferences)
 /settings                       → Settings (auth required — display name, first/last name, leagues)
 /admin                          → PlatformAdmin (platform admin only)
-/*                              → redirect to /
+/*                              → NotFound
 ```
 
 **Welcome page auth pattern**: `Welcome.tsx` reads `useAuthStore` directly (not `useAuth`) to avoid triggering session bootstrap on a public page. If a token is in memory, it redirects immediately to `/leagues`.
@@ -156,7 +164,7 @@ Always use these exact key shapes — mismatches cause stale data:
 | `["tournamentSyncStatus", tournamentId]` | `useTournamentSyncStatus(tournamentId)` — polls every 30s when in_progress; on `last_synced_at` change, invalidates `tournamentLeaderboard` |
 | `["leaguePurchase", leagueId]` | `useLeaguePurchase(leagueId)` — season pass purchase status; invalidated on BillingSuccess |
 | `["leagueEmails", leagueId]` | `useLeagueEmails(leagueId)` — manager-sent email history (last 20); invalidated on send |
-| `["stripePricing"]` | `stripeApi.getPricing()` — public pricing tiers; fetched directly in Pricing page |
+| `["stripePricing"]` | `stripeApi.getPricing()` — public pricing tiers; fetched where plans are shown |
 
 ## API Conventions
 
@@ -175,7 +183,7 @@ Always use these exact key shapes — mismatches cause stale data:
 | Field | Type | Notes |
 |---|---|---|
 | `effective_multiplier` | `number` | League-level override or global tournament multiplier (e.g. `2.0` for majors) |
-| `all_r1_teed_off` | `boolean` | `true` when status is `in_progress` AND every Round 1 tee time has already passed. When `true` and the member has no pick, the pick window is permanently closed — hide the pick button entirely and show "Pick window closed" instead. |
+| `all_r1_teed_off` | `boolean` | `true` when status is `in_progress` AND every Round 1 tee time has already passed. When `true` and the member has no pick, the pick window is permanently closed — hide the pick button and show "You missed this one" instead. |
 
 ### `GolferInField` — field endpoint type
 
@@ -185,12 +193,13 @@ Always use these exact key shapes — mismatches cause stale data:
 |---|---|---|
 | `tee_time` | `string \| null` | ISO datetime string (UTC). `null` when tee times haven't been assigned yet. Used by `MakePick` to compute `teedOffGolferIds` when `tournament.status === "in_progress"`. |
 
-**Teed-off filter pattern** (in `MakePick.tsx`): golfers with a `tee_time` in the past are added to `teedOffGolferIds` and passed to `PickForm` → `GolferCard`. They are hidden from the list. The existing pick is always exempt, so the member can still see their current selection.
+**Teed-off filter pattern** (in `MakePick.tsx`): golfers with a `tee_time` in the past are removed from the list before it goes to `PickForm`. The existing pick is always exempt, so the member can still see their current selection. Golfers used earlier stay in the list, disabled, with the tournament they were used in.
 
 ## Auth Pattern
 
 - `useAuth()` (from `src/hooks/useAuth.ts`) — the only hook components should call for auth
 - `useAuthStore` (Zustand) — internal; don't call directly from pages/components
+- Layout and the expired-session redirect send people to `/login?next=<path>`; `useAuth` runs it through `safeNext` (utils), which only accepts paths on this site. Never navigate to a raw `next`
 - `?next` param preserved through login → register cross-links so post-auth redirect lands correctly
 - `bootstrapping` state = true while silent session restore is in flight; show a loading state, don't redirect
 
@@ -208,12 +217,16 @@ Always use these exact key shapes — mismatches cause stale data:
 
 ## UI/UX Standard
 
-`Welcome.tsx` and `Dashboard.tsx` are the reference screens. Match them. Chrome is flat and quiet; the color goes on content: the current tournament, your pick, the standings, the course art.
+`Welcome.tsx` and `Dashboard.tsx` are the reference screens. Match them. Navigation, forms and settings are quiet. Game screens (leagues, dashboard, picks, standings, tournament, bracket) get their color from solid greens, big numbers, medals and golfer photos. Every game screen has at least one large colored surface showing the member's own status. A game screen that is only white, gray and dark green is not finished.
 
-- **Hierarchy comes from size and weight**: page title `text-2xl sm:text-3xl font-semibold`, section title `text-lg font-semibold`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Sentence case everywhere.
+- **Hierarchy comes from size and weight**: page title `text-2xl sm:text-3xl font-semibold`, section title `text-lg font-semibold`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Sentence case everywhere. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
 - **One title per page.** Don't repeat the league or page name above it.
 - **Flat color**: no gradients, glows, blobs or colored shadows. `shadow-lg` only on things that float (menus, modals, toasts).
-- **Green board** (`bg-green-900 rounded-xl text-white`): only for the main thing on a screen, one per screen. Table headers use the same flat `bg-green-900`.
+- **Boards**: the tournament, your pick, season total and champion are flat boards. `green-800` for a league or tournament, `green-700` for the member's status while the season is on (must pick, picked, missed, not open yet) and for a playoff champion, `green-900` once the season is over and for the lower half of the season total. No status board is white. The colors live in `STATUS` in `styles.ts`. A board holds a number, a status or a golfer; if it has none, make it smaller.
+- **Stay in the scheme**: greens, white and neutral gray on app pages, with red only as text for a missed week, an error or a destructive action. Over-par scores are gray, not red. No yellow, amber, lime, blue, orange or pink, and no black or `green-950` backgrounds. The exceptions are the small rank medals and `Trophy` (gold, silver, bronze). Notices are a `stone-100` box with dark text.
+- **Golfer photos** (`GolferAvatar`) are always in a circle, centered, never a cut-out on an edge. A large one is only for the pick in that tournament, with the golfer's name in the text. Best pick is an ordinary stat with no photo or color.
+- **Course art** (`CourseArt`) belongs to the landing page only, not app pages or sign in. Don't replace it with another illustration.
+- **No badges, chips or pills.** Live and multipliers are plain text from `tournamentNote`: "Live, 1.5× points".
 - **Fewer boxes**: don't nest cards or wrap every stat in its own tile. Use a plain row, a divider or a table first.
 - **Icons only when they carry meaning** (status, close, menu). No icon badges beside headings, no emoji.
 - **Empty states**: a short heading, one sentence, and the next action if there is one. Left aligned in a normal card, no large icon.
@@ -224,9 +237,9 @@ Always use these exact key shapes — mismatches cause stale data:
 
 ## Styling Conventions
 
-- Radius: `rounded-xl` for cards, `rounded-lg` for buttons, inputs and rows, `rounded-full` only for avatars and small counts
+- Radius: `rounded-xl` for cards, `rounded-lg` for buttons, inputs and rows, `rounded-full` only for avatars and medals
 - Cards: `bg-white border border-gray-200 rounded-xl p-5 sm:p-6`, no shadow
-- Color: `green-800` primary actions, `green-900` hover and boards, `green-50` your own row or a selection, `amber-300` on green for something that needs action, amber on light for warnings, red for destructive or errors
+- Color: `green-800` primary actions, `green-900` hover and boards, `stone-100` your own row, `green-700` ring for a selection, red for destructive or errors
 - Primary button: `inline-flex items-center justify-center min-h-11 px-5 bg-green-800 hover:bg-green-900 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors`
 - Secondary button: same shape, `bg-white border border-gray-300 hover:border-gray-500 text-gray-800 font-medium`
 - Destructive button: same shape, `border border-red-300 text-red-700 hover:bg-red-50`; solid `bg-red-700` only for the final confirm

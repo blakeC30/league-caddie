@@ -6,29 +6,34 @@
  * Shows a loading screen while the refresh attempt is still in flight.
  */
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { useLeagueMembers } from "../hooks/useLeague";
+import { useIsManager, useLeagueMembers } from "../hooks/useLeague";
 import { FlagIcon } from "./FlagIcon";
-
 
 export function Layout() {
   const { token, user, bootstrapping, logout } = useAuth();
   const { leagueId } = useParams<{ leagueId?: string }>();
   const location = useLocation();
 
-  const { data: leagueMembers, isError: leagueMembersError } = useLeagueMembers(leagueId ?? "");
-  const isManager = leagueMembers?.some(
-    (m) => m.user_id === user?.id && m.role === "manager"
-  ) ?? false;
+  const { error: membersError } = useLeagueMembers(leagueId ?? "");
+  const membersStatus = (membersError as { response?: { status?: number } } | null)?.response?.status;
+  // Remembered so the Manage tab doesn't pop in once the members load. It only decides whether the tab shows.
+  const roleKey = `league-manager:${user?.id}:${leagueId}`;
+  const loadedRole = useIsManager(leagueId ?? "");
+  const isManager = loadedRole ?? localStorage.getItem(roleKey) === "true";
+  useEffect(() => {
+    if (leagueId && user && loadedRole !== undefined) localStorage.setItem(roleKey, String(loadedRole));
+  }, [leagueId, user, roleKey, loadedRole]);
 
-  function isActive(path: string): boolean {
-    return location.pathname === path || location.pathname.startsWith(path + "/");
-  }
+  // The part after /leagues/:id decides the tab; pages without their own tab light the one they belong to.
+  const section = location.pathname.split("/")[3] ?? "";
+  const onDashboard = ["", "tournaments", "roster", "rules"].includes(section);
+  const onPicks = section === "picks" || section === "pick";
+  const onStandings = section === "standings" || section === "playoff";
 
-  function navLink(to: string, label: string, exact = false) {
-    const active = exact ? location.pathname === to : isActive(to);
+  function navLink(to: string, label: string, active: boolean) {
     return (
       <Link
         to={to}
@@ -43,8 +48,7 @@ export function Layout() {
     );
   }
 
-  function mobileNavTab(to: string, label: string, icon: ReactNode, exact = false) {
-    const active = exact ? location.pathname === to : isActive(to);
+  function mobileNavTab(to: string, label: string, active: boolean, icon: ReactNode) {
     return (
       <Link
         key={to}
@@ -66,10 +70,11 @@ export function Layout() {
   }
 
   if (!token) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   }
 
-  if (leagueId && leagueMembersError) {
+  // Not a member, or no such league. Anything else, such as 402 for a league without a plan, is shown by the page.
+  if (leagueId && (membersStatus === 403 || membersStatus === 404)) {
     return <Navigate to="/leagues" replace />;
   }
 
@@ -90,14 +95,14 @@ export function Layout() {
           <nav className="hidden sm:flex items-center gap-5">
             {leagueId && (
               <>
-                {navLink(`/leagues/${leagueId}`, "Dashboard", true)}
-                {navLink(`/leagues/${leagueId}/picks`, "Picks")}
-                {navLink(`/leagues/${leagueId}/standings`, "Standings")}
-                {isManager && navLink(`/leagues/${leagueId}/manage`, "Manage")}
+                {navLink(`/leagues/${leagueId}`, "Dashboard", onDashboard)}
+                {navLink(`/leagues/${leagueId}/picks`, "Picks", onPicks)}
+                {navLink(`/leagues/${leagueId}/standings`, "Standings", onStandings)}
+                {isManager && navLink(`/leagues/${leagueId}/manage`, "Manage", section === "manage")}
               </>
             )}
 
-            {user?.is_platform_admin && navLink("/admin", "Admin")}
+            {user?.is_platform_admin && navLink("/admin", "Admin", location.pathname === "/admin")}
 
             <Link
               to="/settings"
@@ -140,7 +145,7 @@ export function Layout() {
       </main>
 
       {/* Footer — hidden on mobile inside a league (bottom tab bar takes that space) */}
-      <footer className={`bg-green-950 py-6 ${leagueId ? "hidden sm:block" : ""}`}>
+      <footer className={`bg-green-900 py-6 ${leagueId ? "hidden sm:block" : ""}`}>
         <div className="max-w-5xl mx-auto px-4 space-y-3">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-green-200">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
@@ -149,7 +154,7 @@ export function Layout() {
             </span>
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
               <Link to="/leagues" className="inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                My Leagues
+                My leagues
               </Link>
               <Link to="/terms" className="inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                 Terms of Service
@@ -158,7 +163,7 @@ export function Layout() {
                 Privacy Policy
               </Link>
               <a href="mailto:support@league-caddie.com" className="inline-flex items-center min-h-11 sm:min-h-0 hover:text-white transition-colors rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                Contact Us
+                Contact us
               </a>
             </div>
           </div>
@@ -175,22 +180,25 @@ export function Layout() {
             {mobileNavTab(
               `/leagues/${leagueId}`,
               "Dashboard",
-              <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />,
-              true
+              onDashboard,
+              <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
             )}
             {mobileNavTab(
               `/leagues/${leagueId}/picks`,
               "Picks",
+              onPicks,
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
             )}
             {mobileNavTab(
               `/leagues/${leagueId}/standings`,
               "Standings",
+              onStandings,
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
             )}
             {isManager && mobileNavTab(
               `/leagues/${leagueId}/manage`,
               "Manage",
+              section === "manage",
               <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
             )}
           </div>

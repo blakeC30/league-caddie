@@ -37,10 +37,28 @@ export function suggestedMultiplier(tournamentName: string): number {
  * ESPN names include " pres. by Sponsor" or " presented by Sponsor".
  * Examples:
  *   "Arnold Palmer Invitational pres. by Mastercard" → "Arnold Palmer Invitational"
- *   "Cognizant Classic in The Palm Beaches"          → unchanged
+ *   "the Memorial Tournament pres. by Workday"       → "The Memorial Tournament"
  */
 export function fmtTournamentName(name: string): string {
-  return name.replace(/\s+(?:pres\.|presented)\s+by\s+.+$/i, "").trim();
+  return name.replace(/\s+(?:pres\.|presented)\s+by\s+.+$/i, "").trim().replace(/^the /, "The ");
+}
+
+/** Tournament name for use inside a sentence: "the U.S. Open", "the Memorial Tournament". */
+export function theTournament(name: string): string {
+  return `the ${fmtTournamentName(name).replace(/^the\s+/i, "")}`;
+}
+
+/** "Live, 1.5× points", "1.5× points", "Live" or "". Shown as plain text, `font-semibold`. */
+export function tournamentNote(status: string, multiplier: number | undefined): string {
+  return [status === "in_progress" && "Live", multiplier && multiplier > 1 && `${multiplier}× points`].filter(Boolean).join(", ");
+}
+
+/**
+ * Where to go after signing in, from the `next` query param. Anyone can write that link, so only
+ * paths on this site pass: "//host", "/\\host" and "/<tab>/host" all lead to other sites.
+ */
+export function safeNext(next: string | null): string | null {
+  return next && /^\/(?![/\\\s])/.test(next) ? next : null;
 }
 
 /**
@@ -67,7 +85,7 @@ export function formatDateLong(iso: string): string {
  * Formats a point/dollar amount with sign and $ prefix.
  * Returns "—" for null values.
  *
- * abbreviated=true (default): uses M/K shorthand (e.g. "$2.50M", "$150.0K")
+ * abbreviated=true (default): uses M/K shorthand (e.g. "$2.50M", "$2M", "$150K")
  * abbreviated=false: full number with commas (e.g. "$2,500,000")
  */
 export function formatPoints(pts: number | null, abbreviated = true): string {
@@ -75,8 +93,9 @@ export function formatPoints(pts: number | null, abbreviated = true): string {
   const sign = pts < 0 ? "-" : "";
   const abs = Math.abs(pts);
   if (abbreviated) {
-    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(2)}M`;
-    if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1)}K`;
+    // 999,950 and up would round to "1000K"
+    if (abs >= 999_950) return `${sign}$${(abs / 1_000_000).toFixed(2).replace(".00", "")}M`;
+    if (abs >= 1_000) return `${sign}$${(abs / 1_000).toFixed(1).replace(".0", "")}K`;
   }
   return `${sign}$${abs.toLocaleString()}`;
 }
@@ -94,17 +113,20 @@ export function formatPurse(purse: number | null): string | null {
   return `$${Math.round(purse / 1000)}K`;
 }
 
+/** "8 members, snake draft" */
+export function playoffFormat(config: { playoff_size: number; draft_style: string }): string {
+  return `${config.playoff_size} members, ${config.draft_style.replace(/_/g, " ")} draft`;
+}
+
 /** Golf-style rank label: "1", "T2", "T2", "4" */
 export function formatRank(rank: number, isTied: boolean): string {
   return isTied ? `T${rank}` : `${rank}`;
 }
 
-/** Returns a Tailwind text-color class based on podium position. Every color is at least 4.5:1 on white, gray-50 and green-50. */
-export function rankClass(rank: number): string {
-  if (rank === 1) return "text-yellow-700 font-semibold";
-  if (rank === 2) return "text-slate-600 font-semibold";
-  if (rank === 3) return "text-orange-800 font-semibold";
-  return "text-gray-600";
+/** "1st", "2nd", "11th", "36th", for a rank in a sentence or on a card. */
+export function formatOrdinal(n: number): string {
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
 }
 
 /**

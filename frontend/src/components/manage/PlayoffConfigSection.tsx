@@ -312,8 +312,8 @@ export function PlayoffConfigSection({
 
       {/* Schedule-lock warning */}
       {playoffEditing && playoffSize > 0 && beforeStart && (
-        <p className="text-sm px-4 py-3 rounded-lg bg-amber-50 text-amber-900">
-          Check your schedule first. When picks open for the first playoff round, the schedule locks for the rest of the season.
+        <p className="text-sm px-4 py-3 rounded-lg bg-stone-100 text-gray-900">
+          <strong>Check your schedule first.</strong> When picks open for the first playoff round, the schedule locks for the rest of the season.
         </p>
       )}
 
@@ -421,8 +421,8 @@ export function PlayoffConfigSection({
 
       {/* Too few tournaments */}
       {playoffSize > 0 && (playoffEditing || playoffConfig) && playoffConfig?.status !== "active" && eligibleFutureTournaments < requiredPlayoffTournaments && (
-        <p className="text-sm px-4 py-3 rounded-lg bg-amber-50 text-amber-900">
-          {playoffSize} members need {requiredPlayoffTournaments} upcoming tournament{requiredPlayoffTournaments !== 1 ? "s" : ""}.
+        <p className="text-sm px-4 py-3 rounded-lg bg-stone-100 text-gray-900">
+          <strong>{playoffSize} members need {requiredPlayoffTournaments} upcoming tournament{requiredPlayoffTournaments !== 1 ? "s" : ""}.</strong>{" "}
           Your schedule has {eligibleFutureTournaments}. Add more to the schedule first.
         </p>
       )}

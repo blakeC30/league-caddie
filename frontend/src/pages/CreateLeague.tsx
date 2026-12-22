@@ -15,8 +15,10 @@ import { useStripePricing } from "../hooks/useLeague";
 import { useAppConfig } from "../hooks/useAppConfig";
 import { useAuthStore } from "../store/authStore";
 import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier } from "../utils";
+import { LoadError } from "../components/LoadError";
+import { MultiplierPicker } from "../components/manage/MultiplierPicker";
 import { SkeletonBlock, TournamentListSkeleton } from "../components/Skeleton";
-import { BUTTON, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
 
 const MAX_PENALTY = 500000;
 const clampPenalty = (value: string) => Math.min(MAX_PENALTY, parseInt(value, 10) || 0);
@@ -39,10 +41,12 @@ export function CreateLeague() {
   const [error, setError] = useState("");
 
   const { data: pricingTiers = [], isLoading: pricingLoading, refetch: refetchPricing } = useStripePricing();
-  const { data: allTournaments, isError: scheduleError } = useTournaments();
+  const { data: allTournaments, isError: scheduleError, refetch: refetchSchedule } = useTournaments();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [multipliers, setMultipliers] = useState<Record<string, number>>({});
   const initializedRef = useRef(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [showFinished, setShowFinished] = useState(false);
 
   // Pre-select only upcoming (scheduled) tournaments; exclude completed/in-progress.
   useEffect(() => {
@@ -60,15 +64,24 @@ export function CreateLeague() {
   // Selected tournaments per ISO week. Two in one week block submission. Kept
   // separate from the months because a week can start in one and end in the next.
   const selectedByWeek = new Map<string, Tournament[]>();
-  for (const t of [...(allTournaments ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))) {
+  const sorted = [...(allTournaments ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name));
+  const finishedCount = sorted.filter((t) => t.status === "completed").length;
+  for (const t of sorted) {
     const month = t.start_date.slice(0, 7);
-    byMonth.set(month, [...(byMonth.get(month) ?? []), t]);
+    // A selected one always shows, so hiding the finished ones can't hide part of the schedule.
+    if (showFinished || t.status !== "completed" || selectedIds.has(t.id)) byMonth.set(month, [...(byMonth.get(month) ?? []), t]);
     if (selectedIds.has(t.id)) {
       const week = isoWeekKey(t.start_date);
       selectedByWeek.set(week, [...(selectedByWeek.get(week) ?? []), t]);
     }
   }
   const hasConflicts = [...selectedByWeek.values()].some((ts) => ts.length > 1);
+
+  // "11 tournaments, June to August"
+  const selected = sorted.filter((t) => selectedIds.has(t.id));
+  const monthName = (t: Tournament) => new Date(`${t.start_date}T12:00:00`).toLocaleString("en-US", { month: "long" });
+  const months = selected.length ? [...new Set([monthName(selected[0]), monthName(selected[selected.length - 1])])].join(" to ") : "";
+  const scheduleSummary = `${selected.length} ${selected.length === 1 ? "tournament" : "tournaments"}${months && `, ${months}`}`;
 
   const needsPlan = !user?.is_platform_admin; // platform admins get a free Elite plan
   const plan = pricingTiers.find((t) => t.tier === selectedTier);
@@ -77,7 +90,7 @@ export function CreateLeague() {
   const blocker =
     !name.trim() ? "Give your league a name to continue."
     : needsPlan && !plan ? (pricingLoading ? "Loading plans…" : "Choose a plan to continue.")
-    : !allTournaments ? (scheduleError ? "The schedule couldn't be loaded. Refresh the page to try again." : "Loading the schedule…")
+    : !allTournaments ? (scheduleError ? "Load the schedule to continue." : "Loading the schedule…")
     : selectedIds.size === 0 ? "Select at least one tournament to continue."
     : hasConflicts ? "Keep one tournament in each highlighted week to continue."
     : null;
@@ -175,7 +188,7 @@ export function CreateLeague() {
                   <label
                     key={tier.tier}
                     className={`flex items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-green-800 ${
-                      selectedTier === tier.tier ? "border-green-800 bg-green-50" : "border-gray-300 hover:border-gray-500"
+                      selectedTier === tier.tier ? "border-green-800 ring-1 ring-green-800" : "border-gray-300 hover:border-gray-500"
                     }`}
                   >
                     <input
@@ -246,17 +259,31 @@ export function CreateLeague() {
 
           {/* Sticky so it stays visible while scrolling the schedule */}
           {hasConflicts && (
-            <p role="status" className="sticky top-2 z-10 bg-amber-50 border border-amber-300 text-amber-900 text-sm px-4 py-3 rounded-lg">
-              Some weeks have two tournaments. Keep one in each highlighted week.
+            <p role="status" className="sticky top-2 z-10 bg-stone-100 border border-gray-300 text-gray-900 text-sm px-4 py-3 rounded-lg">
+              <strong>Some weeks have two tournaments.</strong> Keep one in each highlighted week.
             </p>
           )}
 
           {scheduleError ? (
-            <p role="alert" className="text-sm text-red-700">The schedule couldn't be loaded. Refresh the page to try again.</p>
+            <LoadError what="the schedule" onRetry={refetchSchedule} />
           ) : !allTournaments ? (
             <TournamentListSkeleton />
+          ) : !scheduleOpen && !hasConflicts ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p className="font-semibold text-gray-900">{scheduleSummary}</p>
+              <button type="button" onClick={() => setScheduleOpen(true)} className={BUTTON_SECONDARY}>Change schedule</button>
+            </div>
           ) : (
-            [...byMonth].map(([month, monthTournaments]) => (
+            <>
+            {finishedCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-gray-600">
+                {finishedCount} finished {finishedCount === 1 ? "tournament" : "tournaments"}
+                <button type="button" aria-expanded={showFinished} aria-label={`${showFinished ? "Hide" : "Show"} finished tournaments`} onClick={() => setShowFinished(!showFinished)} className={BUTTON_SECONDARY}>
+                  {showFinished ? "Hide" : "Show"}
+                </button>
+              </div>
+            )}
+            {[...byMonth].map(([month, monthTournaments]) => (
               <div key={month}>
                 <h3 className="text-sm font-semibold text-gray-900 pb-2">
                   {new Date(month + "-15").toLocaleString("en-US", { month: "long", year: "numeric" })}
@@ -267,13 +294,13 @@ export function CreateLeague() {
                     const sameWeek = selectedByWeek.get(isoWeekKey(t.start_date)) ?? [];
                     const conflict = checked && sameWeek.length > 1;
                     return (
-                      <li key={t.id} className={conflict ? "bg-amber-50 px-2 -mx-2" : ""}>
-                        <div className="flex items-center gap-3 min-h-14">
-                          <label className="flex-1 min-w-0 flex items-center gap-3 min-h-11 py-2 cursor-pointer">
+                      <li key={t.id} className={conflict ? "bg-stone-100 px-2 -mx-2" : ""}>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-h-14 max-sm:py-2">
+                          <label className="flex-1 basis-56 min-w-0 flex items-center gap-3 min-h-11 py-2 cursor-pointer">
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={() => toggleTournament(t.id)}
+                              onChange={() => { setScheduleOpen(true); toggleTournament(t.id); }}
                               className={`h-4 w-4 shrink-0 accent-green-800 ${FOCUS}`}
                             />
                             <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
@@ -284,23 +311,18 @@ export function CreateLeague() {
                               </span>
                             </span>
                           </label>
-                          <div className="w-20 shrink-0">
-                            {checked && (
-                              <select
-                                aria-label={`Points multiplier for ${fmtTournamentName(t.name)}`}
+                          {checked && (
+                            <div className="max-sm:pl-7">
+                              <MultiplierPicker
+                                tournamentName={fmtTournamentName(t.name)}
                                 value={multipliers[t.id] ?? suggestedMultiplier(t.name)}
-                                onChange={(e) => setMultiplierFor(t.id, Number(e.target.value))}
-                                className={INPUT}
-                              >
-                                <option value={1}>1×</option>
-                                <option value={1.5}>1.5×</option>
-                                <option value={2}>2×</option>
-                              </select>
-                            )}
-                          </div>
+                                onChange={(m) => setMultiplierFor(t.id, m)}
+                              />
+                            </div>
+                          )}
                         </div>
                         {conflict && sameWeek[sameWeek.length - 1] === t && (
-                          <p className="pb-3 text-sm text-amber-900">
+                          <p className="pb-3 text-sm text-gray-900">
                             Keep one: {sameWeek.map((w) => fmtTournamentName(w.name)).join(" or ")}.
                           </p>
                         )}
@@ -309,7 +331,8 @@ export function CreateLeague() {
                   })}
                 </ul>
               </div>
-            ))
+            ))}
+            </>
           )}
         </section>
 
@@ -323,7 +346,7 @@ export function CreateLeague() {
             </p>
           )}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          {blocker && <p className="text-sm text-amber-800">{blocker}</p>}
+          {blocker && <p className="text-sm font-medium text-gray-900">{blocker}</p>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <button type="submit" disabled={loading || !!blocker} className={BUTTON}>
               {needsPlan

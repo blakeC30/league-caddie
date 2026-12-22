@@ -6,17 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ClearableInput } from "../components/ClearableInput";
 import { useStandings } from "../hooks/usePick";
-import { useLeagueMembers, useLeaguePurchase } from "../hooks/useLeague";
+import { useLeaguePurchase } from "../hooks/useLeague";
 import { useBracket } from "../hooks/usePlayoff";
-import { useAuthStore } from "../store/authStore";
-import type { StandingsRow } from "../api/endpoints";
 import { PlanRequired } from "../components/PlanRequired";
 import { LeaderboardSkeleton } from "../components/Skeleton";
 import { PlayoffBracket } from "./PlayoffBracket";
 import { TournamentPicksSection } from "../components/leaderboard/TournamentPicksSection";
-import { StandingsTr } from "../components/leaderboard/StandingsTr";
-import { fmtTournamentName } from "../utils";
-import { CARD, FOCUS, PAGE_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { StandingsTable } from "../components/StandingsTable";
+import { LoadError } from "../components/LoadError";
+import { playoffFormat, theTournament } from "../utils";
+import { FOCUS, PAGE_TITLE, TEXT_LINK } from "../styles";
 
 // ---------------------------------------------------------------------------
 // Page
@@ -25,15 +24,12 @@ import { CARD, FOCUS, PAGE_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 export function Standings() {
   const { leagueId } = useParams<{ leagueId: string }>();
   const [searchParams] = useSearchParams();
-  const { data: standings, isLoading, isError } = useStandings(leagueId!);
+  const { data: standings, isLoading, isLoadingError, refetch } = useStandings(leagueId!);
 
   useEffect(() => {
     document.title = "Standings — League Caddie";
   }, []);
   const { data: bracket } = useBracket(leagueId!);
-  const currentUserId = useAuthStore((s) => s.user?.id);
-  const { data: members } = useLeagueMembers(leagueId!);
-  const isManager = members?.some((m) => m.user_id === currentUserId && m.role === "manager") ?? false;
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
   const [expanded, setExpanded] = useState(() => searchParams.get("expand") === "1");
   const hasPlayoffs = !!bracket;
@@ -51,6 +47,7 @@ export function Standings() {
       defaultedRef.current = true;
     }
   }, [playoffActive, searchParams]);
+  const last = standings?.rows[0]?.last_result;
   const totalRows = standings?.rows.length ?? 0;
   const showToggle = totalRows > 5;
   const PAGE_SIZE = 25;
@@ -69,37 +66,24 @@ export function Standings() {
   const totalFiltered = expanded ? filteredRows.length : totalRows;
   const totalPages = Math.ceil(totalFiltered / PAGE_SIZE);
 
-  // Compute which rows to display
-  let displayedRows: StandingsRow[] = [];
-  let currentUserSeparatorRow: StandingsRow | null = null;
-
-  if (standings) {
-    if (expanded) {
-      const start = page * PAGE_SIZE;
-      displayedRows = filteredRows.slice(start, start + PAGE_SIZE);
-    } else {
-      const top5 = standings.rows.slice(0, 5);
-      const meInTop5 = top5.some((r) => r.user_id === currentUserId);
-      displayedRows = top5;
-      if (!meInTop5) {
-        const myRow = standings.rows.find((r) => r.user_id === currentUserId) ?? null;
-        currentUserSeparatorRow = myRow;
-      }
-    }
-  }
+  const displayedRows = filteredRows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return <PlanRequired leagueId={leagueId!} isManager={isManager} />;
+    return <PlanRequired leagueId={leagueId!} />;
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Page header */}
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="space-y-1">
           <h1 className={PAGE_TITLE}>{pageView === "bracket" ? "Playoff bracket" : "Standings"}</h1>
-          {standings && <p className="text-sm text-gray-600">{standings.season_year} season</p>}
+          {standings && (
+            <p className="text-sm text-gray-600">
+              {standings.season_year} season{pageView === "bracket" && !!bracket?.playoff_config.playoff_size && `, ${playoffFormat(bracket.playoff_config)}`}{pageView === "standings" && last && `, after ${theTournament(last.tournament_name)}`}
+            </p>
+          )}
         </div>
 
         {/* Only shown when playoffs are configured */}
@@ -128,16 +112,13 @@ export function Standings() {
       {/* Season standings */}
       {pageView === "standings" && isLoading ? (
         <LeaderboardSkeleton />
-      ) : pageView === "standings" && isError ? (
-        <div className={CARD}>
-          <p className="font-semibold text-gray-900">We couldn’t load the standings</p>
-          <p className="mt-1 text-sm text-gray-600">Refresh the page to try again.</p>
-        </div>
+      ) : pageView === "standings" && isLoadingError ? (
+        <LoadError what="the standings" onRetry={() => void refetch()} />
       ) : pageView === "standings" && standings ? (
         <div className="space-y-3">
           {standings.scoring_pending_tournaments.length > 0 && (
-            <p className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-              Waiting for official prize money from {standings.scoring_pending_tournaments.map(fmtTournamentName).join(" and ")}. The standings will update after that.
+            <p className="bg-stone-100 text-gray-900 text-sm rounded-lg px-4 py-3">
+              <span className="font-bold">Waiting for official prize money</span> from {standings.scoring_pending_tournaments.map(theTournament).join(" and ")}. The standings will update after that.
             </p>
           )}
           {expanded && showStandingsSearch && (
@@ -149,48 +130,7 @@ export function Standings() {
               onClear={() => { setStandingsSearch(""); setPage(0); }}
             />
           )}
-          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-            <table className="min-w-full text-sm">
-              <thead className={TABLE_HEAD}>
-                <tr>
-                  <th className="px-4 py-2.5 text-left font-medium w-12">Pos</th>
-                  <th className="px-4 py-2.5 text-left font-medium">Member</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Points</th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayedRows.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="px-4 py-6 text-gray-600">
-                      {standingsSearch ? "No members match your search." : "No standings yet. Points are added when a tournament’s prize money is official."}
-                    </td>
-                  </tr>
-                ) : (
-                  <>
-                    {displayedRows.map((row, i) => (
-                      <StandingsTr
-                        key={row.user_id}
-                        row={row}
-                        isMe={row.user_id === currentUserId}
-                        stripe={i % 2 !== 0}
-                        leagueId={leagueId}
-                      />
-                    ))}
-                    {currentUserSeparatorRow && (
-                      <StandingsTr
-                        key={currentUserSeparatorRow.user_id}
-                        row={currentUserSeparatorRow}
-                        isMe={true}
-                        stripe={false}
-                        borderTop="border-t-2 border-gray-300"
-                        leagueId={leagueId}
-                      />
-                    )}
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
+          <StandingsTable leagueId={leagueId!} rows={standings.rows} shown={expanded ? displayedRows : undefined} />
 
           {expanded && totalPages > 1 && (
             <div className="flex items-center justify-center gap-4">

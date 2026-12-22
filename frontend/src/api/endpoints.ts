@@ -113,6 +113,8 @@ export interface StandingsRow {
   total_points: number;
   pick_count: number;
   missed_count: number;
+  /** Latest scored regular-season tournament. */
+  last_result?: { tournament_name: string; golfer_name: string | null; points: number } | null;
 }
 
 export interface LeagueJoinPreview {
@@ -356,11 +358,13 @@ export interface LeagueSummaryTournament {
 
 export interface LeagueSummaryPick {
   golfer_name: string;
+  golfer_pga_tour_id?: string | null;
   is_locked: boolean;
 }
 
 export interface LeagueSummaryPlayoffPick {
   golfer_name: string;
+  golfer_pga_tour_id?: string | null;
   partner_name: string | null;
 }
 
@@ -374,6 +378,17 @@ export interface LeagueSummary {
   is_manager: boolean;
   current_tournament: LeagueSummaryTournament | null;
   my_pick: LeagueSummaryPick | null;
+  no_pick_penalty?: number;
+  playoff_champion_name?: string | null;
+  /** "Semifinal", "Final", "Round 1". */
+  playoff_round_name?: string | null;
+  playoff_opponents?: string[];
+  playoff_rankings_saved?: boolean;
+  /** How the member did in the finished playoffs. Null for anyone who didn't reach the final. */
+  playoff_result?: "champion" | "runner_up" | null;
+  has_playoffs?: boolean;
+  /** A finished tournament isn't scored yet. Can stay true until a manager advances the playoff round. */
+  results_pending?: boolean;
   is_playoff_week: boolean;
   is_in_playoffs: boolean;
   my_playoff_picks: LeagueSummaryPlayoffPick[];

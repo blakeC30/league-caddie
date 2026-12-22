@@ -3,11 +3,14 @@
  */
 
 import { Link } from "react-router-dom";
+import { useIsManager } from "../hooks/useLeague";
 import { BUTTON, CARD, PAGE_TITLE } from "../styles";
 
-export function PlanRequired({ leagueId, isManager }: { leagueId: string; isManager: boolean }) {
+export function PlanRequired({ leagueId }: { leagueId: string }) {
+  const isManager = useIsManager(leagueId);
+
   return (
-    <div className={`${CARD} max-w-lg mx-auto space-y-5`}>
+    <div className={`${CARD} space-y-5`}>
       <div className="space-y-2">
         <h1 className={PAGE_TITLE}>This league needs a plan</h1>
         <p className="text-sm text-gray-600">

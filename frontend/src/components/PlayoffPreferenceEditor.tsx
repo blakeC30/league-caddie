@@ -6,11 +6,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { BUTTON, CARD, FOCUS_INSET, MENU_ITEM } from "../styles";
+import { GolferAvatar } from "./GolferAvatar";
 import { ClearableInput } from "./ClearableInput";
+import { LoadError } from "./LoadError";
 import { useTournamentField, useAllGolfers } from "../hooks/usePick";
 import { useSubmitPreferences } from "../hooks/usePlayoff";
 import type { PlayoffPreference } from "../hooks/usePlayoff";
 import type { Golfer, GolferInField } from "../api/endpoints";
+
+const NOTE = "text-sm text-gray-900 bg-stone-100 rounded-lg px-4 py-3";
 
 interface PlayoffPreferenceEditorProps {
   leagueId: string;
@@ -30,8 +34,10 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
   // Preferences are locked once the first R1 tee time has passed.
   const isWindowClosed = deadline ? new Date() >= new Date(deadline) : false;
 
-  const { data: rawField } = useTournamentField(tournamentId);
-  const { data: allGolfers } = useAllGolfers();
+  const fieldQuery = useTournamentField(tournamentId);
+  const golfersQuery = useAllGolfers();
+  const rawField = fieldQuery.data;
+  const allGolfers = golfersQuery.data;
   const fieldNotReleased = Array.isArray(rawField) && rawField.length === 0;
   const field = useMemo(
     () => fieldNotReleased ? (allGolfers ?? []) : (rawField ?? []),
@@ -66,7 +72,8 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
 
   // Display name: "Name / Partner" for team events, "Name" for individual.
   const displayName = useMemo(() => {
-    const m: Record<string, string> = {};
+    // The saved names show until the field loads.
+    const m: Record<string, string> = Object.fromEntries(currentPreferences.map((p) => [p.golfer_id, p.golfer_name]));
     for (const g of field ?? []) {
       const f = g as GolferInField;
       m[g.id] = isTeamEvent && f.partner_name
@@ -74,7 +81,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
         : g.name;
     }
     return m;
-  }, [field, isTeamEvent]);
+  }, [field, isTeamEvent, currentPreferences]);
 
   // For team events, track which golfer_ids have their partner already ranked.
   const excludedByPartner = useMemo(() => {
@@ -154,29 +161,19 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
     });
   }
 
+  if (fieldQuery.isLoadingError || (fieldNotReleased && golfersQuery.isLoadingError)) {
+    return <LoadError what="the golfers" onRetry={() => [fieldQuery, golfersQuery].forEach((q) => { if (q.isLoadingError) void q.refetch(); })} />;
+  }
+
   return (
     <section className={`${CARD} space-y-5`}>
       {fieldNotReleased && (
-        <div className="flex items-start gap-3 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-          <svg className="w-5 h-5 text-amber-800 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-          </svg>
-          <p className="text-sm text-amber-900">
-            The field isn’t out yet. If a golfer you rank doesn’t play, they’re skipped and the next one on your list is used.
-          </p>
-        </div>
+        <p className={NOTE}><span className="font-bold">The field isn’t out yet.</span> If a golfer you rank doesn’t play, they’re skipped and the next one on your list is used.</p>
       )}
       {isWindowClosed && (
-        <div className="flex items-start gap-3 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-          <svg className="w-5 h-5 text-amber-800 shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-          </svg>
-          <p className="text-sm text-amber-900 font-medium">
-            Rankings are closed. The tournament has started.
-          </p>
-        </div>
+        <p className={NOTE}><span className="font-bold">Rankings are closed.</span> The tournament has started.</p>
       )}
-      <div className="space-y-1">
+      {!isWindowClosed && <div className="space-y-1">
         {requiredCount !== undefined ? (
           <p className="text-sm text-gray-600">
             Rank exactly <span className="font-semibold text-gray-900">{requiredCount} golfers</span> in order.
@@ -190,7 +187,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
         <p className="text-sm text-gray-600">
           When the tournament starts, you get your highest-ranked golfer still available, in the league’s draft order. Rankings lock at the first tee time.
         </p>
-      </div>
+      </div>}
 
       {/* Ranked list */}
       {ranked.length > 0 ? (
@@ -198,7 +195,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold text-gray-900">Your ranked list</h2>
             {requiredCount !== undefined && (
-              <span className={`text-sm font-semibold tabular-nums ${ranked.length === requiredCount ? "text-green-800" : "text-amber-800"}`}>
+              <span className={`text-sm font-semibold tabular-nums ${ranked.length === requiredCount ? "text-green-800" : "text-gray-900"}`}>
                 {ranked.length}/{requiredCount}
               </span>
             )}
@@ -210,16 +207,17 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
                 key={id}
                 className="flex items-center gap-2 bg-gray-50 rounded-lg pl-3 py-1"
               >
-                <span className="text-sm font-medium text-gray-600 tabular-nums w-6 flex-shrink-0">
+                <span className="text-sm font-bold text-gray-900 tabular-nums w-5 flex-shrink-0">
                   {idx + 1}
                 </span>
-                <span className="flex-1 text-sm font-medium text-gray-900 truncate">
-                  {displayName[id] ?? g?.name ?? id}
+                {g && <GolferAvatar pgaTourId={g.pga_tour_id} name={g.name} className="size-10" />}
+                <span className="flex-1 min-w-0 text-sm font-semibold text-gray-900">
+                  {displayName[id]}
                 </span>
                 {g?.world_ranking && (
-                  <span className="text-sm text-gray-600 tabular-nums flex-shrink-0">#{g.world_ranking}</span>
+                  <span className="max-sm:hidden text-sm text-gray-600 tabular-nums flex-shrink-0">#{g.world_ranking}</span>
                 )}
-                <div className="flex">
+                {!isWindowClosed && <div className="flex">
                   <button
                     onClick={() => moveUp(idx)}
                     disabled={idx === 0}
@@ -252,26 +250,26 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
                   </button>
-                </div>
+                </div>}
               </div>
             );
           })}
         </div>
-      ) : (
+      ) : !isWindowClosed && (
         <p className="text-sm text-gray-600">Search for golfers below and add them to your ranked list.</p>
       )}
 
       {/* Submit */}
-      <div className="flex items-center gap-3">
+      {!isWindowClosed && <div className="flex items-center gap-3">
         <button
           onClick={handleSubmit}
-          disabled={isWindowClosed || submit.isPending || ranked.length === 0 || (requiredCount !== undefined && ranked.length !== requiredCount)}
+          disabled={submit.isPending || ranked.length === 0 || (requiredCount !== undefined && ranked.length !== requiredCount)}
           className={BUTTON}
         >
           {submit.isPending ? "Saving…" : "Save rankings"}
         </button>
-        {!isWindowClosed && requiredCount !== undefined && ranked.length !== requiredCount && ranked.length > 0 && (
-          <span className="text-sm text-amber-800">
+        {requiredCount !== undefined && ranked.length !== requiredCount && ranked.length > 0 && (
+          <span className="text-sm font-medium text-gray-900">
             {ranked.length < requiredCount
               ? `Add ${requiredCount - ranked.length} more`
               : `Remove ${ranked.length - requiredCount} extra`}
@@ -285,8 +283,8 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
             Saved
           </span>
         )}
-      </div>
-      {saveError && <p className="text-sm text-red-700">{saveError}</p>}
+      </div>}
+      {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
 
       {/* Search & add — hidden once the preference window has closed */}
       {!isWindowClosed && <div className="space-y-2 border-t border-gray-200 pt-5">
@@ -301,7 +299,7 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
         <div className="max-h-64 overflow-y-auto">
           {filteredField.length === 0 && (
             <p className="text-sm text-gray-600 py-2">
-              {rawField !== undefined ? (search ? "No matches" : "All golfers ranked") : "Loading field…"}
+              {rawField !== undefined ? (search ? "No matches" : "All golfers ranked") : "Loading golfers…"}
             </p>
           )}
           {filteredField.map((g) => (
@@ -310,7 +308,10 @@ export function PlayoffPreferenceEditor(props: PlayoffPreferenceEditorProps) {
               onClick={() => addGolfer(g.id)}
               className={`${MENU_ITEM} rounded-lg text-gray-900 hover:bg-gray-50`}
             >
-              <span className="truncate">{displayName[g.id] ?? g.name}</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <GolferAvatar pgaTourId={g.pga_tour_id} name={g.name} className="size-10" />
+                {displayName[g.id] ?? g.name}
+              </span>
               {g.world_ranking && (
                 <span className="text-sm text-gray-600 tabular-nums flex-shrink-0">#{g.world_ranking}</span>
               )}

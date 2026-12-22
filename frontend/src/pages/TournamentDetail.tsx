@@ -15,39 +15,33 @@
  */
 
 import React, { useEffect, useState, type ReactNode } from "react";
-import { Link, useParams, useLocation } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ClearableInput } from "../components/ClearableInput";
 import { useMyPicks, useTournamentLeaderboard, useTournamentSyncStatus, useGolferScorecard, useTournamentField } from "../hooks/usePick";
-import { useLeagueMembers, useLeaguePurchase, useLeagueTournaments } from "../hooks/useLeague";
-import { useAuthStore } from "../store/authStore";
+import { useLeaguePurchase, useLeagueTournaments } from "../hooks/useLeague";
 import { GolferAvatar } from "../components/GolferAvatar";
 import { PlanRequired } from "../components/PlanRequired";
-import { StatCard } from "../components/StatCard";
+import { BackLink } from "../components/BackLink";
+import { Board } from "../components/Board";
+import { LoadError } from "../components/LoadError";
+import { TournamentFacts } from "../components/TournamentFacts";
+import { GolferLines } from "../components/leaderboard/GolferLines";
+import { currentRound, entryName, fmtStp, fmtTeeDay, fmtTeeTime, gapLine, leaders, onePerTeam, posLabel, scoreLine, todayLine } from "../components/leaderboard/scores";
+import { useMyPlayoffPicks, useMyPlayoffPod, usePlayoffMatch } from "../hooks/usePlayoff";
 import { TournamentDetailSkeleton, SkeletonBlock } from "../components/Skeleton";
-import { fmtTournamentName, formatDate, formatPurse } from "../utils";
-import { BUTTON, CARD, FOCUS, FOCUS_INSET, PAGE_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
-import type { LeaderboardEntry, LeagueTournamentOut, HoleResult, HoleScore, RoundSummary } from "../api/endpoints";
+import { fmtTournamentName, formatPoints } from "../utils";
+import { CARD, FOCUS, FOCUS_INSET, PAGE_TITLE, SECTION_TITLE, STATUS, TABLE_HEAD, TEXT_LINK } from "../styles";
+import type { LeaderboardEntry, HoleResult, HoleScore, RoundSummary } from "../api/endpoints";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Format score-to-par ESPN-style: negative = "-3", zero = "E", positive = "+1" */
-function fmtStp(stp: number | null | undefined): string {
-  if (stp === null || stp === undefined) return "";
-  if (stp === 0) return "E";
-  return stp > 0 ? `+${stp}` : `${stp}`;
-}
-
 function stpClass(stp: number | null | undefined): string {
   if (stp == null) return "text-gray-600";
   if (stp < 0) return "text-green-700 font-semibold";
-  if (stp > 0) return "text-red-700 font-semibold";
+  if (stp > 0) return "text-gray-900 font-semibold";
   return "text-gray-600";
-}
-
-function fmtTeeTime(iso: string, startedOnBack: boolean | null): string {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (startedOnBack ? "*" : "");
 }
 
 /** Has a score or at least one hole played. A tee time isn't enough: round 2 times are stored days before play. */
@@ -70,12 +64,12 @@ function formatEarnings(usd: number | null): string {
 //   Double (+2):  double square — rounded-sm border + outer ring
 //   Triple+ (≥3): double square (same as double bogey, darker)
 const RESULT_STYLES: Record<HoleResult, { chip: string; shape: "double-circle" | "circle" | "none" | "square" | "double-square" }> = {
-  eagle:       { chip: "bg-yellow-50 text-yellow-800 border border-yellow-400 ring-2 ring-yellow-300 ring-offset-1",  shape: "double-circle" },
-  birdie:      { chip: "bg-green-100 text-green-800 border border-green-400",                                          shape: "circle" },
-  par:         { chip: "text-gray-600",                                                                                shape: "none" },
-  bogey:       { chip: "bg-red-50 text-red-700 border border-red-300",                                                shape: "square" },
-  double_bogey:{ chip: "bg-red-100 text-red-700 border border-red-400 ring-2 ring-red-300 ring-offset-1",             shape: "double-square" },
-  triple_plus: { chip: "bg-red-200 text-red-800 border border-red-500 ring-2 ring-red-400 ring-offset-1",             shape: "double-square" },
+  eagle:       { chip: "text-green-800 border border-green-700 ring-1 ring-green-700 ring-offset-2", shape: "double-circle" },
+  birdie:      { chip: "text-green-800 border border-green-700",                                     shape: "circle" },
+  par:         { chip: "text-gray-600",                                                              shape: "none" },
+  bogey:       { chip: "text-gray-900 border border-gray-500",                                       shape: "square" },
+  double_bogey:{ chip: "text-gray-900 border border-gray-500 ring-1 ring-gray-500 ring-offset-2",     shape: "double-square" },
+  triple_plus: { chip: "text-gray-900 border-2 border-gray-900 ring-1 ring-gray-900 ring-offset-2",     shape: "double-square" },
 };
 
 const RESULT_LABELS: Record<HoleResult, string> = {
@@ -94,50 +88,16 @@ function shapeClass(result: HoleResult): string {
   return `${chip} ${shape === "none" ? "" : shape.endsWith("circle") ? "rounded-full" : "rounded-sm"}`;
 }
 
-/** Green board at the top of the page: tournament facts, then `children` (your pick). */
-function Board({ status, title, subtitle, tournament, children }: {
-  status?: ReactNode;
-  title: string;
-  subtitle?: string;
-  tournament?: LeagueTournamentOut;
-  children?: ReactNode;
-}) {
-  const purse = formatPurse(tournament?.purse_usd ?? null);
-  const multiplier = tournament?.effective_multiplier ?? 1;
-  return (
-    <div className="bg-green-900 text-white rounded-xl">
-      <div className="px-5 sm:px-6 py-4 space-y-1">
-        {status}
-        <h1 className="text-2xl sm:text-3xl font-semibold leading-tight first-letter:uppercase">{title}</h1>
-        {subtitle && <p className="font-medium first-letter:uppercase">{subtitle}</p>}
-        {tournament && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-green-100 tabular-nums">
-            <span>{formatDate(tournament.start_date)}–{formatDate(tournament.end_date)}</span>
-            {purse && <span>{purse} purse</span>}
-            {multiplier > 1 && (
-              <span className={multiplier >= 2 ? "font-semibold text-amber-300" : ""}>{multiplier}× points</span>
-            )}
-          </div>
-        )}
-      </div>
-      {children}
-    </div>
-  );
-}
+const PHOTO = "size-28 sm:size-36";
 
-/** One of your golfers on the board, with their figures beside the name. */
-function BoardPick({ pgaTourId, name, children }: { pgaTourId: string; name: string; children: ReactNode }) {
+/** The right half of the board: a line, the large line, then what's below it. */
+function Says({ label, title, children }: { label?: string; title: string; children?: ReactNode }) {
   return (
-    <div className="border-t border-white/25 px-5 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-      <div className="flex items-center gap-4 min-w-0">
-        <GolferAvatar pgaTourId={pgaTourId} name={name} className="w-14 h-14 ring-1 ring-white/40" />
-        <div className="min-w-0">
-          <p className="text-sm text-green-100">Your pick</p>
-          <p className="text-xl sm:text-2xl font-semibold leading-tight">{name}</p>
-        </div>
-      </div>
-      <div className="flex gap-8">{children}</div>
-    </div>
+    <>
+      {label && <p className="mb-1 font-semibold">{label}</p>}
+      <p className="text-3xl sm:text-4xl font-bold leading-tight tabular-nums">{title}</p>
+      {children && <div className="mt-2 tabular-nums">{children}</div>}
+    </>
   );
 }
 
@@ -303,7 +263,6 @@ function ScorecardPanel({
 
 export function TournamentDetail() {
   const { leagueId, tournamentId } = useParams<{ leagueId: string; tournamentId: string }>();
-  const location = useLocation();
   const [expandedGolferId, setExpandedGolferId] = useState<string | null>(null);
   const [leaderboardSearch, setLeaderboardSearch] = useState("");
 
@@ -311,16 +270,14 @@ export function TournamentDetail() {
     document.title = "Tournament — League Caddie";
   }, []);
 
-  const currentUserId = useAuthStore((s) => s.user?.id);
-  const { data: members } = useLeagueMembers(leagueId ?? "");
-  const isManager = members?.some((m) => m.user_id === currentUserId && m.role === "manager") ?? false;
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
 
   const { data: leaderboard, isLoading, error, refetch } = useTournamentLeaderboard(tournamentId);
   // Polls sync-status every 30 s and auto-invalidates the leaderboard query when
   // last_synced_at changes, ensuring the table only refreshes after a full sync.
   useTournamentSyncStatus(tournamentId);
-  const { data: myPicks } = useMyPicks(leagueId!);
+  const { data: myPicks, isLoading: picksLoading } = useMyPicks(leagueId!);
+  const { data: myPlayoffPicks, isLoading: playoffPicksLoading } = useMyPlayoffPicks(leagueId!);
 
   // For scheduled tournaments the leaderboard endpoint returns 400.
   // In that case we show a tee time view using the tournament field instead.
@@ -332,18 +289,22 @@ export function TournamentDetail() {
   const myPick = myPicks?.find((p) => p.tournament_id === tournamentId);
   const myPickedGolferId = myPick?.golfer_id ?? null;
 
-  // Playoff picks passed via router state when navigating from MyPicks for a playoff tournament.
-  // These are used to star the assigned golfers on the leaderboard instead of a regular pick.
-  const playoffPickNames: string[] = (location.state as { playoffPickNames?: string[] } | null)?.playoffPickNames ?? [];
-  // Team events arrive as "Golfer / Partner".
-  const playoffPickSet = new Set(playoffPickNames.flatMap((name) => name.split(" / ")));
+  // In a playoff round you have assigned golfers instead of a pick.
+  const playoffPicks = myPlayoffPicks?.find((p) => p.tournament_id === tournamentId)?.picks ?? [];
+  const playoffGolferIds = new Set(playoffPicks.map((p) => p.golfer_pga_tour_id));
+
+  // Set only while this tournament is the current playoff round.
+  const { data: podNow } = useMyPlayoffPod(leagueId!);
+  const matchNow = usePlayoffMatch(leagueId!);
+  const pod = podNow?.is_playoff_week && podNow.tournament_id === tournamentId ? podNow : undefined;
+  const match = pod && matchNow;
 
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return <PlanRequired leagueId={leagueId!} isManager={isManager} />;
+    return <PlanRequired leagueId={leagueId!} />;
   }
 
-  if (isLoading) {
+  if (isLoading || picksLoading || playoffPicksLoading) {
     return <TournamentDetailSkeleton />;
   }
 
@@ -396,22 +357,39 @@ export function TournamentDetail() {
 
       const hasBackNine = displayEntries.some((g) => g.started_on_back);
       const myEntry = golferWithTeeTimes.find((g) => g.id === myPickedGolferId);
+      // Tee times come out in the week of the tournament, which is when its picks are open
+      const mustPick = groups.length > 0 && !myPick && thisTournament && !thisTournament.is_playoff_round && !thisTournament.all_r1_teed_off;
 
       return (
-        <div className="max-w-lg mx-auto space-y-5">
-          <Link to={`/leagues/${leagueId}`} className={TEXT_LINK}>Back to dashboard</Link>
+        <div className="space-y-6">
+          <BackLink to={`/leagues/${leagueId}`} />
 
-          <Board
-            title="Round 1 tee times"
-            subtitle={fmtTournamentName(thisTournament?.name ?? "")}
-            tournament={thisTournament}
-          >
-            {myEntry && (
-              <BoardPick pgaTourId={myEntry.pga_tour_id} name={myEntry.name}>
-                <StatCard onGreen label="Tee time" value={fmtTeeTime(myEntry.tee_time!, myEntry.started_on_back)} />
-              </BoardPick>
-            )}
-          </Board>
+          {thisTournament ? (
+            <Board
+              tournament={<TournamentFacts tournament={thisTournament} as="h1" extra={thisTournament.is_playoff_round && "Playoff"} />}
+              tone={mustPick || (pod?.is_in_playoffs && !pod.has_submitted) ? "act" : "golfer"}
+              photo={myEntry && <GolferAvatar pgaTourId={myEntry.pga_tour_id} name={myEntry.name} className={PHOTO} />}
+            >
+              {myEntry ? (
+                <Says label="Your pick" title={myEntry.name}>Tees off {fmtTeeDay(myEntry.tee_time!)}</Says>
+              ) : mustPick ? (
+                <Says title="Who’s your pick?">
+                  <p>You can pick anyone who hasn’t teed off.</p>
+                  <Link to={`/leagues/${leagueId}/pick`} className={`${STATUS.act.button} mt-5`}>Choose a golfer</Link>
+                </Says>
+              ) : pod && !pod.is_in_playoffs ? (
+                <Says label={match} title="You’re not in this round" />
+              ) : pod ? (
+                <Says label={match} title={pod.has_submitted ? "Rankings saved" : "Rank your golfers"}>
+                  <Link to={`/leagues/${leagueId}/pick`} className={`${pod.has_submitted ? STATUS.golfer.button : STATUS.act.button} mt-3`}>
+                    {pod.has_submitted ? "Change rankings" : "Rank golfers"}
+                  </Link>
+                </Says>
+              ) : null}
+            </Board>
+          ) : (
+            <h1 className={PAGE_TITLE}>Tee times</h1>
+          )}
 
           {groups.length === 0 ? (
             <div className={CARD}>
@@ -419,12 +397,13 @@ export function TournamentDetail() {
               <p className="mt-1 text-sm text-gray-600">Check back closer to the start.</p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
+              <h2 className={SECTION_TITLE}>Round 1 tee times</h2>
               {hasBackNine && <p className="text-sm text-gray-600">* starts on hole 10</p>}
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200">
                 {groups.map(({ time, onBack, golfers }) => (
                   <div key={`${time}${onBack}`} className="flex gap-3 px-4 py-3">
-                    <span className="w-20 shrink-0 pt-1.5 text-sm font-semibold text-gray-900 tabular-nums">
+                    <span className="w-20 shrink-0 pt-3.5 text-sm font-semibold text-gray-900 tabular-nums">
                       {fmtTeeTime(time, onBack)}
                     </span>
                     <div className="flex-1 min-w-0 space-y-1">
@@ -434,17 +413,17 @@ export function TournamentDetail() {
                         const names = [{ id: g.pga_tour_id, name: g.name }];
                         if (g.partner_name && g.partner_pga_tour_id) names.push({ id: g.partner_pga_tour_id, name: g.partner_name });
                         return (
-                          <div key={g.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 text-sm ${isMyPick ? "bg-green-50 font-semibold text-green-900" : "text-gray-900"}`}>
+                          <div key={g.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 text-sm ${isMyPick ? "bg-stone-100 font-bold text-gray-900" : "text-gray-900"}`}>
                             {names.map((n) => (
                               <span key={n.id} className="flex items-center gap-2">
-                                <GolferAvatar pgaTourId={n.id} name={n.name} className="w-7 h-7" />
+                                <GolferAvatar pgaTourId={n.id} name={n.name} className="size-10" />
                                 {n.name}
                               </span>
                             ))}
                             {!isTeamEvent && g.world_ranking != null && (
                               <span className="font-normal text-gray-600 tabular-nums">#{g.world_ranking}</span>
                             )}
-                            {isMyPick && <span className="text-xs text-green-800">Your pick</span>}
+                            {isMyPick && <span className="font-semibold text-green-800">Your pick</span>}
                           </div>
                         );
                       })}
@@ -459,12 +438,10 @@ export function TournamentDetail() {
     }
 
     return (
-      <div className="max-w-4xl mx-auto space-y-4">
-        <Link to={`/leagues/${leagueId}/picks`} className={TEXT_LINK}>Back to picks</Link>
-        <div className={`${CARD} space-y-5`}>
-          <h1 className={PAGE_TITLE}>We couldn’t load this leaderboard</h1>
-          <button type="button" onClick={() => refetch()} className={BUTTON}>Try again</button>
-        </div>
+      <div className="space-y-6">
+        <BackLink to={`/leagues/${leagueId}`} />
+        <h1 className={PAGE_TITLE}>{thisTournament ? fmtTournamentName(thisTournament.name) : "Tournament"}</h1>
+        <LoadError what="this leaderboard" onRetry={() => void refetch()} />
       </div>
     );
   }
@@ -475,13 +452,7 @@ export function TournamentDetail() {
   // The "current round" is the highest round number where any golfer has started
   // (thru > 0). All Today/Thru display and tie-breaking thru sorts are anchored to
   // this round so every row reflects the same round consistently.
-  const currentRoundNumber = !isCompleted
-    ? leaderboard.entries.reduce(
-        (max, e) => e.rounds.reduce(
-          (m, rd) => (rd.thru !== null && rd.thru > 0 ? Math.max(m, rd.round_number) : m), max
-        ), 1
-      )
-    : 0;
+  const currentRoundNumber = isCompleted ? 0 : currentRound(leaderboard.entries);
 
   // True when every golfer who has data for the current round has finished it
   // (thru=18). Used to decide whether to show next-round tee times or "F".
@@ -579,25 +550,13 @@ export function TournamentDetail() {
   ].sort((a, b) => a - b);
 
 
-  function posLabel(entry: LeaderboardEntry): string {
-    if (entry.finish_position !== null) {
-      return entry.is_tied ? `T${entry.finish_position}` : `${entry.finish_position}`;
-    }
-    if (entry.status === "WD" || entry.status === "CUT" || entry.status === "MDF" || entry.status === "DQ") {
-      return entry.status;
-    }
-    return "—";
-  }
-
   function isMyEntry(entry: LeaderboardEntry): boolean {
     return (myPickedGolferId !== null && (entry.golfer_id === myPickedGolferId || entry.partner_golfer_id === myPickedGolferId))
-      || playoffPickSet.has(entry.golfer_name);
+      || playoffGolferIds.has(entry.golfer_pga_tour_id) || playoffGolferIds.has(entry.partner_golfer_pga_tour_id ?? "");
   }
 
   // For the board: from all entries, so the search doesn't hide it, and one per team.
-  const myEntries = leaderboard.entries
-    .filter(isMyEntry)
-    .filter((e, i, all) => !all.slice(0, i).some((other) => other.golfer_id === e.partner_golfer_id));
+  const myEntries = onePerTeam(leaderboard.entries).filter(isMyEntry);
 
   function isWithdrawnOrCut(entry: LeaderboardEntry): boolean {
     return entry.status === "WD" || entry.status === "CUT" || entry.status === "MDF" || entry.status === "DQ";
@@ -608,42 +567,118 @@ export function TournamentDetail() {
   // Total column count for scorecard colspan.
   const totalCols =
     3 /* Pos, Golfer, Score */ + (isLive ? 2 /* Thru, Today */ : 1 /* Earnings */) + 4 /* R1-R4 */ + playoffRoundNums.length;
+
+  /** Your golfer, or several in a playoff week, or the leader when you have none. */
+  function boardHalf(): { tone: "golfer" | "leader"; photo?: ReactNode; says: ReactNode } | null {
+    const all = leaderboard!.entries;
+    const [mine] = myEntries;
+
+    if (myEntries.length > 1) {
+      return {
+        tone: "golfer",
+        says: (
+          <>
+            <p className="font-semibold">{match ?? "Your golfers"}</p>
+            <GolferLines
+              golfers={myEntries.map((e) => ({
+                pgaTourId: e.golfer_pga_tour_id,
+                name: entryName(e),
+                note: [scoreLine(e) ?? todayLine(e, currentRoundNumber), isCompleted && e.earnings_usd && formatPoints(e.earnings_usd, false)].filter(Boolean).join(", "),
+              }))}
+            />
+          </>
+        ),
+      };
+    }
+
+    const golfer = myPick?.golfer ?? (mine && { pga_tour_id: mine.golfer_pga_tour_id, name: entryName(mine) });
+    if (golfer) {
+      const score = mine && scoreLine(mine);
+      const points = isCompleted ? myPick?.points_earned ?? null : null;
+      const multiplier = thisTournament?.effective_multiplier ?? 1;
+      const photo = <GolferAvatar pgaTourId={golfer.pga_tour_id} name={golfer.name} className={PHOTO} />;
+      if (points !== null) {
+        return {
+          tone: "golfer",
+          photo,
+          says: (
+            <Says label={`Your pick, ${golfer.name}`} title={formatPoints(points, false)}>
+              {score && <p>{score.includes(" at ") ? `Finished ${score}` : score}</p>}
+              {multiplier > 1 && points > 0 && mine?.earnings_usd && (
+                <p>{formatPoints(mine.earnings_usd, false)} prize money, {multiplier}× points</p>
+              )}
+            </Says>
+          ),
+        };
+      }
+      return {
+        tone: "golfer",
+        photo,
+        says: (
+          <Says label={score ? `Your pick, ${golfer.name}` : "Your pick"} title={score ?? golfer.name}>
+            {isCompleted ? "Waiting for official prize money" : mine && (
+              <>
+                <p>{gapLine(mine, all)}</p>
+                <p>{todayLine(mine, currentRoundNumber)}</p>
+                {match && <p className="mt-2 font-semibold text-balance">{match}</p>}
+              </>
+            )}
+          </Says>
+        ),
+      };
+    }
+
+    const order = leaders(all);
+    if (!order) return null;
+    const [first, second] = order;
+    const noPick = !thisTournament?.is_playoff_round
+      ? isCompleted ? "You had no pick." : "You have no pick."
+      : !pod
+      ? "You had no golfers in this round."
+      : !pod.is_in_playoffs
+      ? "You’re not in this round."
+      : pod.has_submitted
+      ? "Your golfers will show here once they’re assigned."
+      : "You didn’t rank any golfers.";
+    const gap = second ? second.total_score_to_par! - first.total_score_to_par! : 0;
+    return {
+      tone: "leader",
+      photo: !first.partner_name && <GolferAvatar pgaTourId={first.golfer_pga_tour_id} name={first.golfer_name} className={PHOTO} />,
+      says: (
+        <Says label={`${isCompleted ? "Winner" : "Leader"}, ${entryName(first)}`} title={fmtStp(first.total_score_to_par)}>
+          {second && <p>{gap > 0 ? gapLine(first, all) : isCompleted ? "Won in a playoff" : `Tied with ${entryName(second)}`}</p>}
+          <p>{noPick}</p>
+        </Says>
+      ),
+    };
+  }
+
+  const half = boardHalf();
   const hasBackNineStarts = isLive && leaderboard.entries.some((e) => e.rounds.some((r) => r.started_on_back));
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      <Link to={`/leagues/${leagueId}`} className={TEXT_LINK}>Back to dashboard</Link>
+    <div className="space-y-6">
+      <BackLink to={`/leagues/${leagueId}`} />
 
-      <Board
-        status={isCompleted ? (
-          <p className="text-sm font-medium text-green-100">Final</p>
-        ) : (
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <span className="w-2 h-2 rounded-full bg-green-300" aria-hidden="true" />
-            Live
-          </p>
-        )}
-        title={fmtTournamentName(leaderboard.tournament_name)}
-        tournament={thisTournament}
-      >
-        {myEntries.map((entry) => (
-          <BoardPick
-            key={entry.golfer_id}
-            pgaTourId={myPick?.golfer.pga_tour_id ?? entry.golfer_pga_tour_id}
-            name={myPick?.golfer.name ?? (entry.partner_name ? `${entry.golfer_name} / ${entry.partner_name}` : entry.golfer_name)}
-          >
-            <StatCard onGreen label="Position" value={posLabel(entry)} />
-            <StatCard onGreen label="Score" value={fmtStp(entry.total_score_to_par) || "—"} />
-            {isCompleted && <StatCard onGreen label="Prize money" value={formatEarnings(entry.earnings_usd)} />}
-          </BoardPick>
-        ))}
-      </Board>
+      {thisTournament ? (
+        <Board
+          tournament={<TournamentFacts tournament={thisTournament} as="h1" extra={[isCompleted && "Final", thisTournament.is_playoff_round && "Playoff"].filter(Boolean).join(", ")} />}
+          tone={half?.tone}
+          photo={half?.photo}
+        >
+          {half?.says}
+        </Board>
+      ) : (
+        <h1 className={PAGE_TITLE}>{fmtTournamentName(leaderboard.tournament_name)}</h1>
+      )}
 
       {/* Search + Leaderboard table */}
       {leaderboard.entries.length === 0 ? (
         <div className={CARD}>
-          <p className="font-semibold text-gray-900">No scores yet</p>
-          <p className="mt-1 text-sm text-gray-600">Scores will show here once play starts.</p>
+          <p className="font-semibold text-gray-900">{isCompleted ? "No scores for this tournament" : "No scores yet"}</p>
+          <p className="mt-1 text-sm text-gray-600">
+            {isCompleted ? "We don't have its results." : "Scores will show here once play starts."}
+          </p>
         </div>
       ) : (<>
         <div className="space-y-2">
@@ -669,8 +704,8 @@ export function TournamentDetail() {
                   <th className="px-1 sm:px-3 py-2.5 text-center font-medium">Score</th>
                   {isLive ? (
                     <>
-                      <th className="px-2 py-2.5 text-center font-medium">Thru</th>
-                      <th className="px-2 py-2.5 text-center font-medium">Today</th>
+                      <th className="px-1 sm:px-2 py-2.5 text-center font-medium">Thru</th>
+                      <th className="px-1 sm:px-2 py-2.5 text-center font-medium">Today</th>
                     </>
                   ) : (
                     <th className="pl-1 pr-3 py-2.5 text-right font-medium">Earnings</th>
@@ -724,11 +759,11 @@ export function TournamentDetail() {
                       <tr
                         onClick={() => canExpand && setExpandedGolferId((p) => p === entry.golfer_id ? null : entry.golfer_id)}
                         className={`border-t border-gray-100 transition-colors ${
-                          isMyPick ? "bg-green-50 hover:bg-green-100" : "hover:bg-gray-50"
+                          isMyPick ? "bg-stone-100 hover:bg-stone-200" : "hover:bg-gray-50"
                         } ${canExpand ? "cursor-pointer" : ""}`}
                       >
                         {/* Position */}
-                        <td className={`pl-3 sm:pl-4 pr-1 font-semibold tabular-nums ${isMyPick ? "border-l-2 border-l-green-700" : ""} ${isFaded ? "text-gray-600" : "text-gray-900"}`}>
+                        <td className={`pl-3 sm:pl-4 pr-1 font-semibold tabular-nums ${isFaded ? "text-gray-600" : "text-gray-900"}`}>
                           {posLabel(entry)}
                         </td>
 
@@ -740,11 +775,11 @@ export function TournamentDetail() {
                           >
                             {golferNames.map((g) => (
                               <span key={g.pgaTourId} className="flex items-center gap-2">
-                                <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className="w-7 h-7 sm:w-8 sm:h-8" />
+                                <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className="size-8 sm:size-10" />
                                 {/* Fixed width on phones so Score and the column after it stay in view */}
-                                <span className="w-24 min-[380px]:w-32 sm:w-auto leading-tight">
-                                  <span className={`block font-medium ${isMine(g.id) ? "text-green-900" : isFaded ? "text-gray-600" : "text-gray-900"}`}>{g.name}</span>
-                                  {isMine(g.id) && <span className="block text-xs font-medium text-green-800">Your pick</span>}
+                                <span className={`${isLive ? "w-24" : "w-24 min-[380px]:w-32"} sm:w-auto leading-tight`}>
+                                  <span className={`block ${isMine(g.id) ? "font-bold text-gray-900" : isFaded ? "font-medium text-gray-600" : "font-medium text-gray-900"}`}>{g.name}</span>
+                                  {isMine(g.id) && <span className="block text-xs font-semibold text-green-800">Your pick</span>}
                                   {!isTeamEvent && entry.golfer_country && (
                                     <span className="hidden sm:block text-xs text-gray-600">{entry.golfer_country}</span>
                                   )}
@@ -773,8 +808,8 @@ export function TournamentDetail() {
                             : `${currentRd!.thru}${currentRd!.started_on_back ? "*" : ""}`;
                           return (
                             <>
-                              <td className="px-2 text-center tabular-nums text-gray-700">{thruLabel}</td>
-                              <td className={`px-2 text-center tabular-nums ${stpClass(todayStp)}`}>{fmtStp(todayStp) || "—"}</td>
+                              <td className="px-1 sm:px-2 text-center tabular-nums text-gray-700">{thruLabel}</td>
+                              <td className={`px-1 sm:px-2 text-center tabular-nums ${stpClass(todayStp)}`}>{fmtStp(todayStp) || "—"}</td>
                             </>
                           );
                         })() : (

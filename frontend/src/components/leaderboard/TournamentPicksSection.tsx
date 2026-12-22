@@ -8,7 +8,7 @@ import { useLeague, useLeagueTournaments } from "../../hooks/useLeague";
 import { useTournamentPicksSummary } from "../../hooks/usePick";
 import { useBracket } from "../../hooks/usePlayoff";
 import { useAuthStore } from "../../store/authStore";
-import { fmtTournamentName } from "../../utils";
+import { fmtTournamentName, formatPoints } from "../../utils";
 import type { PlayoffRoundOut } from "../../api/endpoints";
 import { ClearableInput } from "../ClearableInput";
 import { useDropdownDirection } from "../../hooks/useDropdownDirection";
@@ -38,7 +38,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const { data: league } = useLeague(leagueId);
   const { data: bracket } = useBracket(leagueId);
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [chosenId, setChosenId] = useState<string>("");
+  // Until you choose one: how many of the latest tournaments turned out to have no picks
+  const [skipped, setSkipped] = useState(0);
   const [view, setView] = useState<"table" | "chart">("chart");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownSearch, setDropdownSearch] = useState("");
@@ -54,28 +56,21 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const [breakdownPage, setBreakdownPage] = useState(0);
   const BREAKDOWN_PAGE_SIZE = 25;
 
+  // Sort: in_progress first, then completed desc — upcoming tournaments excluded
+  const sorted = [...(leagueTournaments ?? [])]
+    .filter((t) => t.status !== "scheduled")
+    .sort((a, b) => {
+      // In-progress always first, then completed most-recent-first
+      if (a.status === "in_progress" && b.status !== "in_progress") return -1;
+      if (b.status === "in_progress" && a.status !== "in_progress") return 1;
+      return b.start_date.localeCompare(a.start_date);
+    });
+
+  // Opens on the live tournament, or the latest one anybody picked for
+  const selectedId = chosenId || (sorted[skipped] ?? sorted[0])?.id || "";
+
   // Reset pagination when tournament changes
   useEffect(() => { setBreakdownPage(0); setMemberSearch(""); }, [selectedId]);
-
-  // Auto-select: in-progress tournament if one exists, otherwise the most
-  // recently completed tournament. Skip if the season is over (all tournaments
-  // completed, none scheduled) — let the user browse manually.
-  useEffect(() => {
-    if (!selectedId && leagueTournaments) {
-      const hasScheduled = leagueTournaments.some((t) => t.status === "scheduled");
-      const live = leagueTournaments.find((t) => t.status === "in_progress");
-      if (live) {
-        setSelectedId(live.id);
-      } else if (hasScheduled) {
-        // Season still in progress — default to most recently completed
-        const lastCompleted = [...leagueTournaments]
-          .filter((t) => t.status === "completed")
-          .sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
-        if (lastCompleted) setSelectedId(lastCompleted.id);
-      }
-      // else: all completed, no scheduled → season over → leave empty
-    }
-  }, [leagueTournaments, selectedId]);
 
   // Reset sort and search when the selected tournament changes.
   useEffect(() => {
@@ -107,16 +102,6 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   useEffect(() => {
     if (dropdownOpen) dropdownInputRef.current?.focus();
   }, [dropdownOpen]);
-
-  // Sort: in_progress first, then completed desc — upcoming tournaments excluded
-  const sorted = [...(leagueTournaments ?? [])]
-    .filter((t) => t.status !== "scheduled")
-    .sort((a, b) => {
-      // In-progress always first, then completed most-recent-first
-      if (a.status === "in_progress" && b.status !== "in_progress") return -1;
-      if (b.status === "in_progress" && a.status !== "in_progress") return 1;
-      return b.start_date.localeCompare(a.start_date);
-    });
 
   const filteredTournaments = dropdownSearch
     ? sorted.filter((t) => fmtTournamentName(t.name).toLowerCase().includes(dropdownSearch.toLowerCase()))
@@ -153,6 +138,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const totalPickers = summary
     ? summary.picks_by_golfer.reduce((s, g) => s + g.pick_count, 0)
     : 0;
+  useEffect(() => {
+    if (!chosenId && summary && totalPickers === 0) setSkipped((n) => Math.min(n + 1, sorted.length));
+  }, [chosenId, summary, totalPickers, sorted.length]);
   const topPick = summary?.picks_by_golfer[0];
   const missedCutPicks = summary?.picks_by_golfer
     .filter((g) => g.missed_cut)
@@ -216,9 +204,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => { setSelectedId(t.id); setDropdownOpen(false); setDropdownSearch(""); }}
+                      onClick={() => { setChosenId(t.id); setDropdownOpen(false); setDropdownSearch(""); }}
                       className={`${MENU_ITEM} ${
-                        t.id === selectedId ? "bg-green-50 text-green-900 font-medium" : "hover:bg-gray-50 text-gray-900"
+                        t.id === selectedId ? "bg-stone-100 font-semibold text-gray-900" : "hover:bg-gray-50 text-gray-900"
                       }`}
                     >
                       <span className="truncate">{fmtTournamentName(t.name)}</span>
@@ -240,7 +228,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
       </div>
 
       {!selectedId && (
-        <p className="text-sm text-gray-600">Select a tournament to see who everyone picked.</p>
+        <p className="text-sm text-gray-600">Everyone’s picks will show here once a tournament starts.</p>
       )}
 
       {selectedId && picksHidden && (
@@ -310,14 +298,16 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
             {isCompleted && (
               <StatCard
                 label="Average"
-                value={avgPoints !== null ? `$${avgPoints.toLocaleString()}` : "—"}
+                value={formatPoints(avgPoints, false)}
                 sub="per pick"
               />
             )}
           </div>
 
+          {totalPickers === 0 && <p className="text-sm text-gray-600">Nobody made a pick for this tournament.</p>}
+
           {/* View toggle */}
-          <div className="flex gap-1">
+          {totalPickers > 0 && <div className="flex gap-1">
             <button
               onClick={() => setView("chart")}
               aria-pressed={view === "chart"}
@@ -336,10 +326,10 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
             >
               Table
             </button>
-          </div>
+          </div>}
 
           {/* Table view */}
-          {view === "table" && (() => {
+          {totalPickers > 0 && view === "table" && (() => {
             // Flatten picks_by_golfer into one row per picker, sorted by points desc
             // (nulls / no-picks at the bottom).
             type PickRow = {
@@ -495,21 +485,16 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                         </td>
                       </tr>
                     ) : (
-                      visibleRows.map((row, i) => {
+                      visibleRows.map((row) => {
                         const isNoPick = row.golferName === null;
+                        const isMe = row.userId === currentUserId;
                         return (
                           <tr
                             key={row.userId}
-                            className={`border-t border-gray-100 ${
-                              isNoPick
-                                ? "bg-red-50"
-                                : i % 2 === 0
-                                ? "bg-white"
-                                : "bg-gray-50"
-                            }`}
+                            className={`border-t border-gray-200 ${isMe ? "bg-stone-100 font-bold" : "bg-white font-medium"}`}
                           >
-                            <td className="px-2.5 sm:px-4 py-3 font-medium text-gray-900">
-                              {row.displayName}
+                            <td className="px-2.5 sm:px-4 py-3 text-gray-900">
+                              {row.displayName}{isMe && " (you)"}
                             </td>
                             <td className="px-2.5 sm:px-4 py-3 text-gray-600">
                               {isNoPick ? (
@@ -556,25 +541,19 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
           })()}
 
           {/* Chart view */}
-          {view === "chart" && (
-            <div>
-              {summary.picks_by_golfer.length === 0 ? (
-                <p className="text-sm text-gray-600">Nobody made a pick for this tournament.</p>
-              ) : (
-                <PickBarChart
-                  groups={summary.picks_by_golfer}
-                  noPickMembers={summary.no_pick_members.map((m) => m.display_name)}
-                  isCompleted={isCompleted}
-                  myGolferName={
-                    summary.picks_by_golfer.find((g) =>
-                      g.pickers.some((p) => p.user_id === currentUserId)
-                    )?.golfer_name ?? null
-                  }
-                  effectiveMultiplier={selectedTournament?.effective_multiplier}
-                  totalMembers={summary.member_count}
-                />
-              )}
-            </div>
+          {totalPickers > 0 && view === "chart" && (
+            <PickBarChart
+              groups={summary.picks_by_golfer}
+              noPickMembers={summary.no_pick_members.map((m) => m.display_name)}
+              isCompleted={isCompleted}
+              myGolferName={
+                summary.picks_by_golfer.find((g) =>
+                  g.pickers.some((p) => p.user_id === currentUserId)
+                )?.golfer_name ?? null
+              }
+              effectiveMultiplier={selectedTournament?.effective_multiplier}
+              totalMembers={summary.member_count}
+            />
           )}
         </div>
       )}

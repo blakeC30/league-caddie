@@ -9,8 +9,7 @@ export function NotFound() {
   }, []);
 
   return (
-    <AuthCard title="Page not found">
-      <p className="text-sm text-gray-600">The link may be wrong, or the page may have moved.</p>
+    <AuthCard tone="redo" title="Page not found" intro="The link may be wrong, or the page may have moved.">
       <Link to="/" className={`${BUTTON} w-full`}>
         Go to home page
       </Link>

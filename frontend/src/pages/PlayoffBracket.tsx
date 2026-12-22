@@ -1,8 +1,8 @@
 /**
  * PlayoffBracket — tournament bracket view for all league members.
  *
- * Uses absolute positioning + SVG connector lines to render a proper
- * bracket tree. Three states:
+ * One grid column per round. Cards sit at fixed heights inside it so the SVG
+ * lines between columns meet them. Three states:
  *   1. No playoff config (404) or playoffs turned off (size 0) → empty state
  *   2. Config exists, not seeded (rounds=[]) → projected bracket from standings
  *   3. Seeded bracket → live bracket
@@ -15,24 +15,30 @@ import { useAuthStore } from "../store/authStore";
 import { useBracket, useMyPlayoffPod } from "../hooks/usePlayoff";
 import { PlayoffBracketSkeleton } from "../components/Skeleton";
 import { useStandings } from "../hooks/usePick";
-import { useLeague, useLeagueTournaments, useLeagueMembers, useLeaguePurchase } from "../hooks/useLeague";
+import { useLeague, useLeagueTournaments, useLeaguePurchase } from "../hooks/useLeague";
 import { Modal } from "../components/Modal";
-import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS_INSET, PAGE_TITLE, SECTION_TITLE } from "../styles";
-import { fmtTournamentName, formatPoints } from "../utils";
+import { GolferAvatar } from "../components/GolferAvatar";
+import { LoadError } from "../components/LoadError";
+import { PlanRequired } from "../components/PlanRequired";
+import { Trophy } from "../components/Trophy";
+import { BUTTON, BUTTON_SECONDARY, CARD, PAGE_TITLE, SECTION_TITLE, STATUS } from "../styles";
+import { fmtTournamentName, formatPoints, playoffFormat } from "../utils";
 import { tournamentsApi } from "../api/endpoints";
+import type { PlayoffPickOut } from "../api/endpoints";
 import type { PlayoffPodOut, PlayoffRoundOut } from "../hooks/usePlayoff";
 
 // ---------------------------------------------------------------------------
 // Layout constants
 // ---------------------------------------------------------------------------
 
-const COL_W  = 216;  // match card column width; four rounds fit the page on desktop
-const CONN_W = 40;   // connector gap width between columns
-const HDR_H  = 72;   // round heading height above the matches
+const CONN_W = 40;      // gap between columns, filled by the connector lines
+const MAX_COL_W = 480;  // a column grows to fill the page up to this
+/** Four rounds just fit the page on desktop at 218. Fewer rounds have room for longer names. */
+const minColumnWidth = (numRounds: number) => (numRounds > 3 ? 218 : 260);
 
-/** Vertical px per bracket slot (one round-1 match = 1 slot): heading, rows, the "Rank your golfers" line and a gap. */
-function slotHeight(membersPerMatch: number): number {
-  return 100 + membersPerMatch * 44;
+/** Vertical px per bracket slot (one round-1 match): header, member rows, their golfers, the rankings link and a gap. */
+function slotHeight(membersPerMatch: number, { picks = 0, link = false } = {}): number {
+  return 40 + membersPerMatch * (49 + picks * 40) + (link ? 69 : 0) + 28;
 }
 
 // ---------------------------------------------------------------------------
@@ -45,12 +51,21 @@ function podCenterY(roundNum: number, podIdx: number, slotH: number): number {
   return (podIdx * slotsPerPod + slotsPerPod / 2) * slotH;
 }
 
-function roundLabel(roundNumber: number, total: number): string {
-  const fromEnd = total - roundNumber;
-  if (fromEnd === 0) return "Championship";
-  if (fromEnd === 1) return "Semifinals";
-  if (fromEnd === 2) return "Quarterfinals";
-  return `Round ${roundNumber}`;
+/** "Quarterfinal", "Semifinal", "Final" or "Round 1". */
+function roundName(roundNumber: number, total: number): string {
+  return ["Final", "Semifinal", "Quarterfinal"][total - roundNumber] ?? `Round ${roundNumber}`;
+}
+
+/** "Quarterfinal 1", "Final" or "Round 1, match 3". */
+function matchTitle(roundNumber: number, total: number, position: number): string {
+  const name = roundName(roundNumber, total);
+  if (roundNumber === total) return name;
+  return total - roundNumber > 2 ? `${name}, match ${position}` : `${name} ${position}`;
+}
+
+/** The two earlier matches whose winners meet here: "quarterfinal 1" and "quarterfinal 2". */
+function feederMatches(roundNumber: number, total: number, position: number): string[] {
+  return [2 * position - 1, 2 * position].map((p) => matchTitle(roundNumber - 1, total, p).toLowerCase());
 }
 
 /** Mirror of backend assign_pod(). Returns 1-indexed pod for given seed. */
@@ -80,127 +95,93 @@ function bracketShape(playoffSize: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Connector SVG — bracket lines between adjacent columns
-// ---------------------------------------------------------------------------
-
-function ConnectorLines({
-  numRounds,
-  numPodsRound1,
-  slotH,
-}: {
-  numRounds: number;
-  numPodsRound1: number;
-  slotH: number;
-}) {
-  const totalWidth = numRounds * COL_W + (numRounds - 1) * CONN_W;
-  const paths: React.ReactNode[] = [];
-
-  for (let r = 1; r < numRounds; r++) {
-    const numPodsNext = Math.max(1, numPodsRound1 / Math.pow(2, r));
-    const xRight = (r - 1) * (COL_W + CONN_W) + COL_W;
-    const xMid   = xRight + CONN_W / 2;
-    const xLeft  = xRight + CONN_W;
-
-    for (let p = 0; p < numPodsNext; p++) {
-      const y1 = podCenterY(r, 2 * p, slotH);
-      const y2 = podCenterY(r, 2 * p + 1, slotH);
-      const yt = podCenterY(r + 1, p, slotH);
-
-      paths.push(
-        <g key={`c${r}-${p}`} stroke="currentColor" strokeWidth="2" fill="none">
-          <line x1={xRight} y1={y1} x2={xMid} y2={y1} />
-          <line x1={xRight} y1={y2} x2={xMid} y2={y2} />
-          <line x1={xMid}  y1={y1} x2={xMid} y2={y2} />
-          <line x1={xMid}  y1={yt} x2={xLeft} y2={yt} />
-        </g>
-      );
-    }
-  }
-
-  return (
-    <svg
-      className="absolute pointer-events-none text-gray-300"
-      style={{ top: HDR_H, left: 0 }}
-      width={totalWidth}
-      height={numPodsRound1 * slotH}
-      aria-hidden="true"
-    >
-      {paths}
-    </svg>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Bracket grid — shared container for both live and projected views
+// Bracket grid — shared by the live and projected views
 // ---------------------------------------------------------------------------
 
 interface BracketRoundSlot {
   roundNumber: number;
-  label: string;
   status?: string;
   tournamentName?: string | null;
-  pods: { position: number; node: React.ReactNode }[];
+  pods: { position: number; hasWinner?: boolean; node: React.ReactNode }[];
 }
 
 const ROUND_STATUS: Record<string, { label: string; className: string }> = {
   pending:   { label: "Upcoming", className: "text-gray-600" },
-  drafting:  { label: "Rankings open", className: "font-medium text-amber-800" },
-  locked:    { label: "Live", className: "font-medium text-green-800" },
+  drafting:  { label: "Rankings open", className: "font-semibold text-gray-900" },
+  locked:    { label: "Live", className: "font-semibold text-gray-900" },
   scoring:   { label: "Scoring", className: "text-gray-600" },
-  completed: { label: "Final", className: "text-gray-600" },
+  completed: { label: "Finished", className: "text-gray-600" },
 };
 
 /** Widths at which the whole bracket fits, by number of rounds. A single round always fits. */
-const HIDE_SWIPE_HINT: Record<number, string> = { 2: "sm:hidden", 3: "md:hidden", 4: "lg:hidden" };
+const HIDE_SWIPE_HINT: Record<number, string> = { 2: "sm:hidden", 3: "lg:hidden", 4: "lg:hidden" };
 
-function BracketGrid({
-  rounds,
-  numPodsRound1,
-  membersPerMatch,
-}: {
+function BracketGrid({ rounds, numPodsRound1, slotH }: {
   rounds: BracketRoundSlot[];
   numPodsRound1: number;
-  membersPerMatch: number;
+  /** Height of one round-1 match and the gap below it. */
+  slotH: number;
 }) {
-  const slotH = slotHeight(membersPerMatch);
   const numRounds = rounds.length;
+  const height = numPodsRound1 * slotH;
+  const minCol = minColumnWidth(numRounds);
+  // The headings share one height so the matches below them line up.
+  const headingLines = 1 + Number(rounds.some((r) => r.tournamentName)) + Number(rounds.some((r) => r.status));
 
   return (
     <div>
       {numRounds > 1 && (
         <p className={`mb-3 text-sm text-gray-600 ${HIDE_SWIPE_HINT[numRounds] ?? ""}`}>Swipe to see later rounds</p>
       )}
-      <div className="overflow-x-auto pb-4">
+      {/* The padding leaves room for the ring and focus outline around a card. */}
+      <div className="overflow-x-auto -mx-1.5 px-1.5 pb-4">
         <div
-          className="relative"
-          style={{ width: numRounds * COL_W + (numRounds - 1) * CONN_W, height: numPodsRound1 * slotH + HDR_H }}
+          className={`grid ${numRounds > 3 ? "text-sm" : ""}`}
+          style={{
+            columnGap: CONN_W,
+            gridTemplateColumns: `repeat(${numRounds}, minmax(0, 1fr))`,
+            minWidth: numRounds * minCol + (numRounds - 1) * CONN_W,
+            maxWidth: numRounds * MAX_COL_W + (numRounds - 1) * CONN_W,
+          }}
         >
-          <ConnectorLines numRounds={numRounds} numPodsRound1={numPodsRound1} slotH={slotH} />
-
-          {rounds.map((round, rIdx) => {
-            const colX = rIdx * (COL_W + CONN_W);
+          {rounds.map((round) => {
+            const r = round.roundNumber;
             const status = round.status ? ROUND_STATUS[round.status] : undefined;
+            const label = numRounds - r === 1 || numRounds - r === 2 ? `${roundName(r, numRounds)}s` : roundName(r, numRounds);
+            const pods = [...round.pods].sort((a, b) => a.position - b.position);
 
             return (
-              <section key={round.roundNumber} aria-label={round.label}>
-                <div className="absolute top-0 text-sm" style={{ left: colX, width: COL_W }}>
-                  <h2 className="text-base font-semibold text-gray-900">{round.label}</h2>
+              <section key={r} aria-label={label}>
+                <div className={`text-sm ${headingLines === 3 ? "h-18" : headingLines === 2 ? "h-14" : "h-10"}`}>
+                  <h2 className="text-lg font-semibold text-gray-900">{label}</h2>
                   {round.tournamentName && (
                     <p className="text-gray-600 truncate">{fmtTournamentName(round.tournamentName)}</p>
                   )}
                   {status && <p className={status.className}>{status.label}</p>}
                 </div>
 
-                {/* Centered on the connector line whatever the card's height */}
-                {[...round.pods].sort((a, b) => a.position - b.position).map((pod, pIdx) => (
-                  <div
-                    key={pod.position}
-                    className="absolute -translate-y-1/2"
-                    style={{ left: colX, top: HDR_H + podCenterY(round.roundNumber, pIdx, slotH), width: COL_W }}
-                  >
-                    {pod.node}
-                  </div>
-                ))}
+                <div className="relative" style={{ height }}>
+                  {r < numRounds && (
+                    <svg className="absolute left-full top-0 pointer-events-none" width={CONN_W} height={height} aria-hidden="true">
+                      {/* Green lines last, so a winner's path covers the gray one it shares. */}
+                      {pods.map((pod, i) => ({ i, won: !!pod.hasWinner })).sort((a, b) => Number(a.won) - Number(b.won)).map(({ i, won }) => (
+                        <path
+                          key={i}
+                          fill="none"
+                          strokeWidth="2"
+                          className={won ? "stroke-green-600" : "stroke-gray-300"}
+                          d={`M0 ${podCenterY(r, i, slotH)}H${CONN_W / 2}V${podCenterY(r + 1, Math.floor(i / 2), slotH)}H${CONN_W}`}
+                        />
+                      ))}
+                    </svg>
+                  )}
+                  {/* Centered on the connector line whatever the card's height */}
+                  {pods.map((pod, i) => (
+                    <div key={pod.position} className="absolute inset-x-0 -translate-y-1/2" style={{ top: podCenterY(r, i, slotH) }}>
+                      {pod.node}
+                    </div>
+                  ))}
+                </div>
               </section>
             );
           })}
@@ -214,35 +195,53 @@ function BracketGrid({
 // Match detail window
 // ---------------------------------------------------------------------------
 
-type SelectedPod =
-  | { kind: "live"; pod: PlayoffPodOut; roundStatus: string; roundNumber: number; tournamentId: string | null; tournamentName: string | null }
-  | { kind: "projected"; position: number; members: ProjectedMember[]; tournamentName: string | null }
-  | { kind: "pending"; position: number; tournamentName: string | null };
+type SelectedPod = { title: string; tournamentName: string | null } & (
+  | { kind: "live"; pod: PlayoffPodOut; roundStatus: string; roundNumber: number; tournamentId: string | null }
+  | { kind: "projected"; members: ProjectedMember[] }
+  | { kind: "pending"; feeders: string[] }
+);
 
-const MATCH_ROW = "flex items-center gap-3 px-3 py-2.5 text-sm";
-
-/** Seed and name, the same in the cards and in the window. */
-function MemberName({ seed, name, isMe, isWinner, isOut, truncate }: {
+interface MatchRow {
   seed: number | null;
   name: string;
   isMe?: boolean;
   isWinner?: boolean;
   isOut?: boolean;
-  truncate?: boolean;
-}) {
+  points?: number | null;
+}
+
+/** Seed, name and points, the same in the cards and in the window. */
+function MemberLine({ row, truncate }: { row: MatchRow; truncate?: boolean }) {
   return (
-    <>
-      {seed !== null && <span className="w-5 shrink-0 text-gray-600 tabular-nums">{seed}</span>}
-      <span className={`flex-1 min-w-0 ${truncate ? "truncate" : "break-words"} ${
-        isWinner ? "font-semibold text-gray-900" : isOut || seed === null ? "text-gray-600" : "font-medium text-gray-900"
-      }`}>
-        {name}
-        {isWinner && <span className="sr-only">, winner</span>}
+    <span className="flex items-center gap-2">
+      {row.seed !== null && <span className="w-5 shrink-0 text-sm text-gray-600 tabular-nums">{row.seed}</span>}
+      <span className={`flex-1 min-w-0 flex gap-1 ${row.isWinner || (row.isMe && !row.isOut) ? "font-bold" : "font-medium"} ${row.seed === null ? "text-gray-600" : "text-gray-900"}`}>
+        <span className={`min-w-0 ${truncate ? "truncate" : "break-words"}`}>{row.name}</span>
+        {row.isMe && <span className="shrink-0">(you)</span>}
+        {row.isWinner && <span className="sr-only">, won</span>}
       </span>
-      {isMe && <span className="shrink-0 text-gray-600">You</span>}
-    </>
+      {row.points != null && (
+        <span className={`shrink-0 font-bold tabular-nums ${row.points < 0 ? "text-red-700" : "text-green-800"}`}>
+          {formatPoints(Math.round(row.points), false)}
+        </span>
+      )}
+    </span>
   );
 }
+
+const rowClass = (row: MatchRow) => `block px-3 py-3 ${row.isOut && !row.isWinner ? "bg-gray-50" : ""}`;
+
+function PickedGolfer({ pick }: { pick: PlayoffPickOut }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-sm text-gray-700">
+      <GolferAvatar pgaTourId={pick.golfer_pga_tour_id} name={pick.golfer_name} className="size-8" />
+      <span className="min-w-0 break-words">{pick.partner_name ? `${pick.golfer_name} / ${pick.partner_name}` : pick.golfer_name}</span>
+    </span>
+  );
+}
+
+const picksOf = (pod: PlayoffPodOut, memberId: number) =>
+  pod.picks.filter((p) => p.pod_member_id === memberId).sort((a, b) => a.draft_slot - b.draft_slot);
 
 function PodModal({
   selected,
@@ -264,7 +263,6 @@ function PodModal({
   // Read before the early returns below (Rules of Hooks).
   const roundStatus  = selected.kind === "live" ? selected.roundStatus  : null;
   const tournamentId = selected.kind === "live" ? selected.tournamentId : null;
-  const livePod      = selected.kind === "live" ? selected.pod          : null;
 
   const needsLeaderboard = roundStatus === "locked" || roundStatus === "scoring";
   const { data: leaderboard } = useQuery({
@@ -290,31 +288,18 @@ function PodModal({
     );
   }, [leaderboard]);
 
-  const picksByMemberId = useMemo(() => {
-    const map = new Map<number, PlayoffPodOut["picks"]>();
-    if (!livePod) return map;
-    for (const pick of livePod.picks) {
-      const arr = map.get(pick.pod_member_id) ?? [];
-      arr.push(pick);
-      map.set(pick.pod_member_id, arr);
-    }
-    return map;
-  }, [livePod]);
-
   if (selected.kind !== "live") {
     return (
-      <Modal title={`Match ${selected.position}`} onClose={onClose}>
+      <Modal title={selected.title} onClose={onClose}>
         {selected.tournamentName && <p className="text-sm text-gray-600">{selected.tournamentName}</p>}
         {selected.kind === "pending" ? (
-          <p className="text-sm text-gray-600">The winners of the earlier matches play here.</p>
+          <p className="text-sm text-gray-600">The winners of {selected.feeders.join(" and ")} play here.</p>
         ) : (
           <>
             <p className="text-sm text-gray-600">If the season ended today:</p>
             <ul className="border-y border-gray-200 divide-y divide-gray-200">
-              {[...selected.members].sort((a, b) => a.seed - b.seed).map((m) => (
-                <li key={m.seed} className={MATCH_ROW}>
-                  <MemberName seed={m.user_id ? m.seed : null} name={m.display_name} isMe={!!m.user_id && m.user_id === currentUserId} />
-                </li>
+              {projectedRows(selected.members, currentUserId).map((row, i) => (
+                <li key={i} className={rowClass(row)}><MemberLine row={row} /></li>
               ))}
             </ul>
           </>
@@ -343,46 +328,30 @@ function PodModal({
   })();
 
   return (
-    <Modal title={`Match ${pod.bracket_position}`} onClose={onClose}>
+    <Modal title={selected.title} onClose={onClose}>
       {tournamentName && <p className="text-sm text-gray-600">{fmtTournamentName(tournamentName)}</p>}
 
       <ul className="border-y border-gray-200 divide-y divide-gray-200">
         {sortedMembers.map((member) => {
-          const isWinner = pod.winner_user_id === member.user_id;
-          const picks = [...(picksByMemberId.get(member.id) ?? [])].sort((a, b) => a.draft_slot - b.draft_slot);
+          const picks = picksOf(pod, member.id);
+          const row = liveRow(pod, member, currentUserId, isCompleted);
 
           return (
-            <li key={member.user_id} className={isWinner ? "bg-green-50" : ""}>
-              <div className={MATCH_ROW}>
-                <MemberName
-                  seed={member.seed}
-                  name={member.display_name}
-                  isMe={member.user_id === currentUserId}
-                  isWinner={isWinner}
-                  isOut={member.is_eliminated}
-                />
-                {isCompleted && member.total_points != null && (
-                  <span className={`shrink-0 tabular-nums ${isWinner ? "font-semibold text-gray-900" : "font-medium text-gray-600"}`}>
-                    {formatPoints(Math.round(member.total_points), false)}
-                  </span>
-                )}
-              </div>
+            <li key={member.user_id} className={rowClass(row)}>
+              <MemberLine row={row} />
 
               {/* Actual picks first, then "No pick" for the empty ones */}
               {!notAssigned && Array.from({ length: expectedPicksPerMember }, (_, i) => {
                 const pick = picks[i];
-                const position = pick && positionMap.get(pick.golfer_id);
                 return (
-                  <div key={i} className="flex items-center justify-between gap-3 pl-11 pr-3 pb-2.5 text-sm">
-                    <span className={pick ? "text-gray-900" : "text-red-700"}>
-                      {!pick ? "No pick" : pick.partner_name ? `${pick.golfer_name} / ${pick.partner_name}` : pick.golfer_name}
-                    </span>
+                  <div key={i} className="mt-2 pl-7 flex items-center justify-between gap-3 text-sm">
+                    {pick ? <PickedGolfer pick={pick} /> : <span className="text-red-700">No pick</span>}
                     <span className={`shrink-0 tabular-nums ${pick ? "text-gray-600" : "text-red-700"}`}>
                       {isCompleted && pick && pick.points_earned != null
                         ? formatPoints(Math.round(pick.points_earned), false)
                         : isCompleted && !pick && noPickPenalty != null
                         ? formatPoints(-Math.abs(Math.round(noPickPenalty)), false)
-                        : needsLeaderboard && position}
+                        : needsLeaderboard && pick && positionMap.get(pick.golfer_id)}
                     </span>
                   </div>
                 );
@@ -411,46 +380,64 @@ function PodModal({
 // Match card — every stage of a match; opens the window above
 // ---------------------------------------------------------------------------
 
-interface MatchCardRow {
-  seed: number | null;
-  name: string;
-  isMe?: boolean;
-  isWinner?: boolean;
-  isOut?: boolean;
-}
-
-function MatchCard({ position, rows, onClick, children }: {
-  position: number;
-  rows: MatchCardRow[];
-  onClick: () => void;
-  children?: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-haspopup="dialog"
-      className={`block w-full overflow-hidden text-left bg-white border border-gray-200 hover:border-gray-500 rounded-xl transition-colors ${FOCUS_INSET}`}
-    >
-      <span className="block px-3 pt-2.5 pb-1 text-sm text-gray-600">Match {position}</span>
-      {rows.map((row, i) => (
-        <span key={i} className={`${MATCH_ROW} ${row.isWinner ? "bg-green-50" : ""}`}>
-          <MemberName {...row} truncate />
-        </span>
-      ))}
-      {children}
-    </button>
-  );
-}
-
-/** Later round whose members aren't known yet. */
-const WAITING_ROWS: MatchCardRow[] = Array(2).fill({ seed: null, name: "Winner of an earlier match" });
-
 type ProjectedMember = {
   seed: number;
   user_id: string;
   display_name: string;
 };
+
+const projectedRows = (members: ProjectedMember[], currentUserId: string | null): MatchRow[] =>
+  [...members].sort((a, b) => a.seed - b.seed).map((m) => ({
+    seed: m.user_id ? m.seed : null,
+    name: m.display_name,
+    isMe: !!m.user_id && m.user_id === currentUserId,
+  }));
+
+const liveRow = (pod: PlayoffPodOut, m: PlayoffPodOut["members"][number], currentUserId: string | null, isCompleted: boolean): MatchRow => ({
+  seed: m.seed,
+  name: m.display_name,
+  isMe: m.user_id === currentUserId,
+  isWinner: m.user_id === pod.winner_user_id,
+  isOut: m.is_eliminated,
+  points: isCompleted ? m.total_points : null,
+});
+
+function MatchCard({ title, note, rows, picks, onClick, children }: {
+  title: string;
+  note?: string;
+  rows: MatchRow[];
+  /** Golfers for each row, when the columns are wide enough to name them. */
+  picks?: PlayoffPickOut[][];
+  onClick: () => void;
+  /** A link below the match. It can't go inside the button. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`overflow-hidden rounded-xl bg-white has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-4 has-[button:focus-visible]:outline-green-900 ${
+        rows.some((row) => row.isMe) ? "ring-3 ring-green-600" : "border border-gray-200"
+      }`}
+    >
+      <button type="button" onClick={onClick} aria-haspopup="dialog" className="group block w-full text-left outline-none cursor-pointer">
+        <span className="flex justify-between gap-3 bg-green-800 group-hover:bg-green-900 px-3 py-2.5 text-sm text-white transition-colors">
+          <span className="font-semibold">{title}</span>
+          {note && <span className="text-green-100">{note}</span>}
+        </span>
+        <span className="block divide-y divide-gray-200">
+          {rows.map((row, i) => (
+            <span key={i} className={rowClass(row)}>
+              <MemberLine row={row} truncate />
+              {picks?.[i]?.map((pick) => (
+                <span key={pick.id} className="block mt-2 pl-7"><PickedGolfer pick={pick} /></span>
+              ))}
+            </span>
+          ))}
+        </span>
+      </button>
+      {children}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Page
@@ -464,11 +451,9 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
     document.title = "Playoff bracket — League Caddie";
   }, []);
   const { data: league } = useLeague(leagueId!);
-  const { data: bracket, isLoading: bracketLoading, error: bracketError } = useBracket(leagueId!);
-  const { data: standingsData, isLoading: standingsLoading } = useStandings(leagueId!);
+  const { data: bracket, isLoading: bracketLoading, error: bracketError, refetch: refetchBracket } = useBracket(leagueId!);
+  const { data: standingsData, isLoading: standingsLoading, refetch: refetchStandings } = useStandings(leagueId!);
   const { data: leagueTournaments } = useLeagueTournaments(leagueId!);
-  const { data: members } = useLeagueMembers(leagueId ?? "");
-  const isManager = members?.some((m) => m.user_id === currentUser?.id && m.role === "manager") ?? false;
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
 
   const { data: myPod } = useMyPlayoffPod(leagueId!);
@@ -480,24 +465,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
 
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return (
-      <div className="space-y-6">
-        {title}
-        <div className={`${CARD} space-y-4`}>
-          <div className="space-y-1">
-            <h2 className={SECTION_TITLE}>This league needs a plan</h2>
-            <p className="text-sm text-gray-600">
-              {isManager
-                ? "Picks and standings open once the league has a plan for this season."
-                : "Picks and standings open once your league manager buys a plan for this season."}
-            </p>
-          </div>
-          {isManager && (
-            <Link to={`/leagues/${leagueId}/manage`} className={BUTTON}>Go to league plan</Link>
-          )}
-        </div>
-      </div>
-    );
+    return <PlanRequired leagueId={leagueId!} />;
   }
 
   if (bracketLoading || standingsLoading) {
@@ -522,10 +490,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
     return (
       <div className="space-y-6">
         {title}
-        <div role="alert" className={`${CARD} space-y-1`}>
-          <h2 className={SECTION_TITLE}>The bracket didn't load</h2>
-          <p className="text-sm text-gray-600">Refresh the page to try again.</p>
-        </div>
+        <LoadError what="the bracket" onRetry={() => { refetchBracket(); refetchStandings(); }} />
       </div>
     );
   }
@@ -534,6 +499,18 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
   const { podSize, numRounds, numPodsRound1 } = bracketShape(config.playoff_size);
   const currentUserId = currentUser?.id ?? null;
   const hasSubmitted = myPod?.has_submitted ?? false;
+
+  const waitingMatch = (roundNumber: number, total: number, position: number, tournamentName: string | null) => {
+    const title = matchTitle(roundNumber, total, position);
+    const feeders = feederMatches(roundNumber, total, position);
+    return (
+      <MatchCard
+        title={title}
+        rows={feeders.map((match) => ({ seed: null, name: `Winner of ${match}` }))}
+        onClick={() => setSelectedPod({ kind: "pending", title, feeders, tournamentName })}
+      />
+    );
+  };
 
   const matchWindow = selectedPod && (
     <PodModal
@@ -591,40 +568,32 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
           position,
           node: r === 1 ? (
             <MatchCard
-              position={position}
-              rows={[...matchMembers].sort((a, b) => a.seed - b.seed).map((m) => ({
-                seed: m.user_id ? m.seed : null,
-                name: m.display_name,
-                isMe: !!m.user_id && m.user_id === currentUserId,
-              }))}
-              onClick={() => setSelectedPod({ kind: "projected", position, members: matchMembers, tournamentName })}
+              title={matchTitle(r, numRounds, position)}
+              rows={projectedRows(matchMembers, currentUserId)}
+              onClick={() => setSelectedPod({ kind: "projected", title: matchTitle(r, numRounds, position), members: matchMembers, tournamentName })}
             />
-          ) : (
-            <MatchCard
-              position={position}
-              rows={WAITING_ROWS}
-              onClick={() => setSelectedPod({ kind: "pending", position, tournamentName })}
-            />
-          ),
+          ) : waitingMatch(r, numRounds, position, tournamentName),
         };
       });
 
-      return { roundNumber: r, label: roundLabel(r, numRounds), tournamentName, pods };
+      return { roundNumber: r, tournamentName, pods };
     });
 
     return (
       <div className="space-y-6">
-        <div className="space-y-1">
-          {title}
-          <p className="text-sm text-gray-600">{formatLine(config)}</p>
-        </div>
+        {title && (
+          <div className="space-y-1">
+            {title}
+            <p className="text-sm text-gray-600">{playoffFormat(config)}</p>
+          </div>
+        )}
 
         <div>
           <p className="text-base font-semibold text-gray-900">If the season ended today</p>
           <p className="text-sm text-gray-600">Places are final when the playoffs begin.</p>
         </div>
 
-        <BracketGrid rounds={rounds} numPodsRound1={numPodsRound1} membersPerMatch={podSize} />
+        <BracketGrid rounds={rounds} numPodsRound1={numPodsRound1} slotH={slotHeight(podSize)} />
         {matchWindow}
       </div>
     );
@@ -636,95 +605,119 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
 
   // Determine the playoff champion: winner of the final round's only pod.
   const finalRound  = bracket.rounds[bracket.rounds.length - 1];
-  const finalPod    = finalRound?.pods[0] ?? null;
-  const championId  = finalPod?.winner_user_id ?? null;
-  const champion    = championId
-    ? finalPod!.members.find((m) => m.user_id === championId) ?? null
-    : null;
+  const championId  = finalRound?.pods[0]?.winner_user_id ?? null;
 
-  const rounds: BracketRoundSlot[] = bracket.rounds.map((round: PlayoffRoundOut) => {
+  /** The champion's match in each round, first round first. */
+  const championPath = championId === null ? [] : bracket.rounds.flatMap((round) => {
+    const members = round.pods.find((pod) => pod.winner_user_id === championId)?.members;
+    const champion = members?.find((m) => m.user_id === championId);
+    if (!members || !champion) return [];
+    const others = members.filter((m) => m.user_id !== championId);
+    return [{ roundNumber: round.round_number, champion, others, best: Math.max(...others.map((m) => m.total_points ?? 0)) }];
+  });
+  const finalMatch = championPath.find((match) => match.roundNumber === totalRounds);
+
+  // With one or two rounds the columns are wide enough to name the golfers in the card.
+  const showPicks = totalRounds <= 2 && bracket.rounds.some((round) => round.pods.some((pod) => pod.picks.length > 0));
+  const isMyOpenPod = (round: PlayoffRoundOut, pod: PlayoffPodOut) =>
+    round.status === "drafting" && pod.members.some((m) => m.user_id === currentUserId);
+  const slotH = slotHeight(podSize, {
+    picks: showPicks ? Math.max(...config.picks_per_round) : 0,
+    link: bracket.rounds.some((round) => round.pods.some((pod) => isMyOpenPod(round, pod))),
+  });
+
+  const rounds: BracketRoundSlot[] = bracket.rounds.map((round) => {
     const tournamentName = round.tournament_name ?? null;
 
     const pods = round.pods.length === 0
       ? Array.from({ length: Math.max(1, liveRound1Pods / Math.pow(2, round.round_number - 1)) }, (_, i) => ({
           position: i + 1,
-          node: (
-            <MatchCard
-              position={i + 1}
-              rows={WAITING_ROWS}
-              onClick={() => setSelectedPod({ kind: "pending", position: i + 1, tournamentName })}
-            />
-          ),
+          node: waitingMatch(round.round_number, totalRounds, i + 1, tournamentName),
         }))
-      : round.pods.map((pod) => ({
-          position: pod.bracket_position,
-          node: (
-            <MatchCard
-              position={pod.bracket_position}
-              rows={pod.members.map((m) => ({
-                seed: m.seed,
-                name: m.display_name,
-                isMe: m.user_id === currentUserId,
-                isWinner: m.user_id === pod.winner_user_id,
-                isOut: m.is_eliminated,
-              }))}
-              onClick={() => setSelectedPod({
-                kind: "live",
-                pod,
-                roundStatus: round.status,
-                roundNumber: round.round_number,
-                tournamentId: round.tournament_id ?? null,
-                tournamentName,
-              })}
-            >
-              {round.status === "drafting" && pod.members.some((m) => m.user_id === currentUserId) && (
-                hasSubmitted ? (
-                  <span className="block px-3 py-2.5 border-t border-gray-200 text-sm text-gray-600">Rankings saved</span>
-                ) : (
-                  <span className="block px-3 py-2.5 bg-amber-50 text-sm font-semibold text-amber-900">Rank your golfers</span>
-                )
-              )}
-            </MatchCard>
-          ),
-        }));
+      : round.pods.map((pod) => {
+          const title = matchTitle(round.round_number, totalRounds, pod.bracket_position);
+          const isMine = isMyOpenPod(round, pod);
+          return {
+            position: pod.bracket_position,
+            hasWinner: pod.winner_user_id !== null,
+            node: (
+              <MatchCard
+                title={title}
+                note={isMine && hasSubmitted ? "Rankings saved" : undefined}
+                rows={pod.members.map((m) => liveRow(pod, m, currentUserId, round.status === "completed"))}
+                picks={showPicks ? pod.members.map((m) => picksOf(pod, m.id)) : undefined}
+                onClick={() => setSelectedPod({
+                  kind: "live",
+                  title,
+                  pod,
+                  roundStatus: round.status,
+                  roundNumber: round.round_number,
+                  tournamentId: round.tournament_id ?? null,
+                  tournamentName,
+                })}
+              >
+                {isMine && (
+                  <div className="border-t border-gray-200 p-3">
+                    <Link to={`/leagues/${leagueId}/pick`} className={`${hasSubmitted ? BUTTON_SECONDARY : BUTTON} w-full`}>
+                      {hasSubmitted ? "Change your rankings" : "Rank your golfers"}
+                    </Link>
+                  </div>
+                )}
+              </MatchCard>
+            ),
+          };
+        });
 
-    return {
-      roundNumber: round.round_number,
-      label: roundLabel(round.round_number, totalRounds),
-      status: round.status,
-      tournamentName,
-      pods,
-    };
+    return { roundNumber: round.round_number, status: round.status, tournamentName, pods };
   });
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        {title}
-        <p className="text-sm text-gray-600">
-          {formatLine(config)}{config.status === "active" && !champion && ", in progress"}
-        </p>
-      </div>
-
-      {champion && (
-        <div className="bg-green-900 rounded-xl px-5 sm:px-6 py-6 text-white">
-          <h2 className="text-sm font-medium text-green-100">Playoff champion</h2>
-          <p className="mt-1 text-3xl font-semibold text-amber-300 break-words">{champion.display_name}</p>
-          {champion.total_points != null && (
-            <p className="mt-1 text-base text-green-100 tabular-nums">
-              {formatPoints(Math.round(champion.total_points), false)} in the final
-            </p>
-          )}
+      {title && (
+        <div className="space-y-1">
+          {title}
+          <p className="text-sm text-gray-600">
+            {playoffFormat(config)}{config.status === "active" && !championId && ", in progress"}
+          </p>
         </div>
       )}
 
-      <BracketGrid rounds={rounds} numPodsRound1={liveRound1Pods} membersPerMatch={podSize} />
+      {finalMatch && (
+        <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-5 sm:gap-8 rounded-xl p-5 sm:p-8 ${totalRounds > 1 ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : ""} ${STATUS.golfer.panel}`}>
+          <div>
+            <h2 className="font-semibold">Playoff champion</h2>
+            {/* Long names get a smaller size on phones so they don't break mid-word beside the trophy */}
+            <p className={`mt-1 font-bold leading-none sm:text-6xl break-words ${finalMatch.champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>{finalMatch.champion.display_name}</p>
+            <p className="mt-3 tabular-nums">
+              {finalMatch.champion.total_points != null && `${formatPoints(Math.round(finalMatch.champion.total_points), false)} in the final`}
+              {finalMatch.others.length > 0 && `, beating ${finalMatch.others.map((m) => m.display_name).join(", ")}`}
+            </p>
+          </div>
+          {totalRounds > 1 && (
+            <ol className="max-md:order-last max-md:col-span-2 border-b border-green-600 text-sm">
+              {championPath.filter((match) => match !== finalMatch).map(({ roundNumber, champion, others, best }) => (
+                <li key={roundNumber} className="flex items-baseline justify-between gap-4 border-t border-green-600 py-2.5">
+                  <span className="min-w-0 break-words">
+                    <span className="font-semibold">{roundName(roundNumber, totalRounds)}</span>
+                    {others.length > 0 && ` beat ${others.map((m) => m.display_name).join(", ")}`}
+                  </span>
+                  <span className="shrink-0 text-right font-semibold tabular-nums">
+                    {others.length === 0
+                      ? "Bye"
+                      : champion.total_points === best
+                      ? "Tied, better seed"
+                      : `${formatPoints(champion.total_points === null ? null : Math.round(champion.total_points), false)} to ${formatPoints(Math.round(best), false)}`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Trophy place={1} className="size-20 sm:size-36" />
+        </div>
+      )}
+
+      <BracketGrid rounds={rounds} numPodsRound1={liveRound1Pods} slotH={slotH} />
       {matchWindow}
     </div>
   );
-}
-
-/** "8 members, snake draft" */
-function formatLine(config: { playoff_size: number; draft_style: string }): string {
-  return `${config.playoff_size} members, ${config.draft_style.replace(/_/g, " ")} draft`;
 }

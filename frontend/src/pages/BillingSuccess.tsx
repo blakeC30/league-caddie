@@ -37,12 +37,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { leaguesApi } from "../api/endpoints";
+import { leaguesApi, type League } from "../api/endpoints";
 import { AuthCard } from "../components/AuthCard";
 import { Spinner } from "../components/Spinner";
-import { BUTTON, FOCUS, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, FOCUS } from "../styles";
 
-const INLINE_LINK = `font-medium underline underline-offset-4 rounded-lg ${FOCUS}`;
+const INLINE_LINK = `font-medium text-green-800 underline underline-offset-4 rounded-lg ${FOCUS}`;
 
 /**
  * Returns true if the HTTP status code is worth retrying:
@@ -57,28 +57,27 @@ function isRetryableStatus(status: number | undefined): boolean {
 
 /**
  * Polls GET /leagues/{id} until the webhook-created league row exists in the
- * database. Returns true when the league is ready, false if all attempts fail.
+ * database. Returns the league when it is ready, null if all attempts fail.
  *
  * The Stripe webhook creates the League, Season, LeagueMember, and
  * LeaguePurchase rows atomically, but fires asynchronously after the Stripe
  * redirect — this polling loop bridges that gap.
  */
-async function waitForLeagueReady(leagueId: string): Promise<boolean> {
+async function waitForLeagueReady(leagueId: string): Promise<League | null> {
   const maxAttempts = 10; // 10 × 2 s = 20 s maximum wait
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      await leaguesApi.get(leagueId);
-      return true;
+      return await leaguesApi.get(leagueId);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (isRetryableStatus(status) && attempt < maxAttempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
       } else {
-        return false;
+        return null;
       }
     }
   }
-  return false;
+  return null;
 }
 
 /**
@@ -133,11 +132,10 @@ export function BillingSuccess() {
     document.title = "Payment received — League Caddie";
   }, []);
 
-  // leagueReady: false while waiting for the webhook-created league to appear
-  // in the database. Starts true if there is no league_id in the URL (e.g.
-  // renewal flow where the league already exists).
-  const [leagueReady, setLeagueReady] = useState(!leagueId);
+  // Null while waiting for the webhook-created league to appear in the database.
+  const [league, setLeague] = useState<League | null>(null);
   const [readinessError, setReadinessError] = useState(false);
+  const [copyResult, setCopyResult] = useState<"" | "copied" | "failed">("");
 
   // useRef guard: prevents the readiness check and schedule save from running
   // more than once per page load. React 18 Strict Mode double-invokes useEffect
@@ -157,7 +155,7 @@ export function BillingSuccess() {
     // correctly without a round-trip on first load.
     waitForLeagueReady(leagueId).then((ready) => {
       if (ready) {
-        setLeagueReady(true);
+        setLeague(ready);
         queryClient.invalidateQueries({ queryKey: ["league", leagueId] });
         queryClient.invalidateQueries({ queryKey: ["leagueMembers", leagueId] });
         queryClient.invalidateQueries({ queryKey: ["myLeagues"] });
@@ -174,9 +172,6 @@ export function BillingSuccess() {
     });
   }, [leagueId, queryClient]);
 
-  const leagueHref = `/leagues/${leagueId}`;
-  const manageHref = `/leagues/${leagueId}/manage`;
-
   // Without a league_id there is nothing to wait for or link to.
   if (!leagueId) {
     return (
@@ -188,35 +183,38 @@ export function BillingSuccess() {
     );
   }
 
-  return (
-    <AuthCard title={readinessError ? "Your league isn't ready yet" : leagueReady ? "Your league is ready" : "Payment received"}>
-      <p role="status" className="text-sm text-gray-600">
-        {readinessError ? (
-          <>
-            Your payment went through. Refresh this page in a minute, or check{" "}
-            <Link to="/leagues" className={`text-green-800 ${INLINE_LINK}`}>
-              My leagues
-            </Link>
-            . If it still isn't there,{" "}
-            <a href="mailto:support@league-caddie.com" className={`text-green-800 ${INLINE_LINK}`}>
-              contact support
-            </a>
-            .
-          </>
-        ) : leagueReady ? (
-          "Next, send your friends the invite link. You'll find it on the Manage page."
-        ) : (
-          "We're setting up your league. Keep this page open."
-        )}
-      </p>
+  const inviteUrl = league && `${window.location.origin}/join/${league.invite_code}`;
 
+  async function copyInviteLink() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl!);
+      setCopyResult("copied");
+    } catch {
+      setCopyResult("failed");
+    }
+  }
+
+  return (
+    <AuthCard
+      tone={readinessError ? "redo" : "go"}
+      title={readinessError ? "Your league isn't ready yet" : league ? "Your league is ready" : "Payment received"}
+      intro={
+        <span role="status">
+          {readinessError
+            ? "Your payment went through."
+            : league
+            ? "Send your friends the invite link and they can join for free."
+            : "We're setting up your league. Keep this page open."}
+        </span>
+      }
+    >
       {/* Held back while waiting: the Manage page doesn't exist until the league does */}
-      {scheduleWarning && (leagueReady || readinessError) && (
-        <div role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-          <p className="font-semibold">Your tournament schedule wasn't saved</p>
+      {scheduleWarning && (league || readinessError) && (
+        <div role="alert" className="text-sm text-gray-900 border border-red-300 rounded-lg px-4 py-3">
+          <p className="font-semibold text-red-700">Your tournament schedule wasn't saved</p>
           <p className="mt-1">
-            {leagueReady && "Your payment went through. "}Set the schedule on the{" "}
-            <Link to={manageHref} className={INLINE_LINK}>
+            {league && "Your payment went through. "}Set the schedule on the{" "}
+            <Link to={`/leagues/${leagueId}/manage`} className={INLINE_LINK}>
               Manage page
             </Link>{" "}
             before anyone picks.
@@ -224,17 +222,36 @@ export function BillingSuccess() {
         </div>
       )}
 
-      {leagueReady ? (
-        <div>
-          <Link to={leagueHref} className={`${BUTTON} w-full`}>
-            Go to league
+      {readinessError ? (
+        <p className="text-sm text-gray-600">
+          Refresh this page in a minute, or check{" "}
+          <Link to="/leagues" className={INLINE_LINK}>
+            My leagues
           </Link>
-          <Link to={manageHref} className={`${TEXT_LINK} mt-2`}>
-            Get the invite link
-          </Link>
-        </div>
+          . If it still isn't there,{" "}
+          <a href="mailto:support@league-caddie.com" className={INLINE_LINK}>
+            contact support
+          </a>
+          .
+        </p>
+      ) : league ? (
+        <>
+          <p className="text-sm text-gray-900 break-all">{inviteUrl}</p>
+          <div className="space-y-3">
+            <button onClick={copyInviteLink} className={`${BUTTON} w-full`}>
+              Copy invite link
+            </button>
+            <p role="status" className={`text-sm font-semibold empty:hidden ${copyResult === "failed" ? "text-red-700" : "text-green-800"}`}>
+              {copyResult === "copied" && "Link copied. Paste it into a message to your friends."}
+              {copyResult === "failed" && "The link wasn't copied. Select it above and copy it."}
+            </p>
+            <Link to={`/leagues/${leagueId}`} className={`${BUTTON_SECONDARY} w-full`}>
+              Go to league
+            </Link>
+          </div>
+        </>
       ) : (
-        !readinessError && <Spinner className="w-6 h-6 text-green-800" />
+        <Spinner className="w-6 h-6 text-green-800" />
       )}
     </AuthCard>
   );

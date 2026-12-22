@@ -9,12 +9,12 @@ import { useState } from "react";
 import type { GolferInField, Pick } from "../api/endpoints";
 import { BUTTON } from "../styles";
 import { ClearableInput } from "./ClearableInput";
+import { GolferAvatar } from "./GolferAvatar";
 import { GolferCard } from "./GolferCard";
 
 interface Props {
   field: GolferInField[];
-  usedGolferIds: Set<string>; // golfer IDs already picked this season
-  teedOffGolferIds: Set<string>; // golfer IDs whose Round 1 tee time has passed (in_progress tournaments only)
+  usedAt: Map<string, string>; // golfer ID -> "the Masters Tournament" where they were already picked this season
   existingPick?: Pick; // if the user already has a pick for this tournament
   onSubmit: (golferId: string) => Promise<void>;
   submitting: boolean;
@@ -23,8 +23,7 @@ interface Props {
 
 export function PickForm({
   field,
-  usedGolferIds,
-  teedOffGolferIds,
+  usedAt,
   existingPick,
   onSubmit,
   submitting,
@@ -40,7 +39,8 @@ export function PickForm({
     .sort((a, b) => a.name.localeCompare(b.name));
 
   // Null until the choice differs from the saved pick, so there is nothing to save.
-  const choice = selected !== existingPick?.golfer_id ? field.find((g) => g.id === selected)?.name ?? null : null;
+  const chosen = selected !== existingPick?.golfer_id ? field.find((g) => g.id === selected) : undefined;
+  const choice = chosen?.name ?? null;
   const buttonLabel = submitting
     ? "Saving…"
     : choice === null
@@ -48,7 +48,7 @@ export function PickForm({
     : `${existingPick ? "Change to" : "Pick"} ${choice}`;
 
   const errorNote = error && (
-    <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-300 rounded-lg px-4 py-3">{error}</p>
+    <p role="alert" className="text-sm font-medium text-red-700">{error}</p>
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -78,8 +78,7 @@ export function PickForm({
             key={g.id}
             golfer={g}
             selected={selected === g.id}
-            alreadyUsed={usedGolferIds.has(g.id) && g.id !== existingPick?.golfer_id}
-            alreadyTeedOff={teedOffGolferIds.has(g.id) && g.id !== existingPick?.golfer_id}
+            usedAt={g.id !== existingPick?.golfer_id ? usedAt.get(g.id) : undefined}
             onClick={() => setSelected(selected === g.id ? null : g.id)}
           />
         ))}
@@ -97,16 +96,16 @@ export function PickForm({
       </button>
 
       {/* Mobile: sticky bar directly above the bottom tab nav (h-16 = 4rem). */}
-      {choice !== null && (
-        <div className="sm:hidden fixed left-0 right-0 bg-white border-t border-gray-200 px-4 py-3 space-y-3 z-40" style={{ bottom: "4rem" }}>
+      {chosen && (
+        <div className="sm:hidden fixed left-0 right-0 mb-0 bg-white border-t border-gray-200 px-4 py-3 space-y-3 z-40" style={{ bottom: "4rem" }}>
           {errorNote}
-          <button
-            type="submit"
-            disabled={submitting}
-            className={`${BUTTON} w-full`}
-          >
-            {buttonLabel}
-          </button>
+          {/* The photo confirms the choice when the bar covers the row that was tapped */}
+          <div className="flex items-center gap-3">
+            <GolferAvatar pgaTourId={chosen.pga_tour_id} name={chosen.name} className="size-11" />
+            <button type="submit" disabled={submitting} className={`${BUTTON} flex-1`}>
+              {buttonLabel}
+            </button>
+          </div>
         </div>
       )}
       {/* Spacer to prevent content from being hidden behind the sticky bar on mobile */}

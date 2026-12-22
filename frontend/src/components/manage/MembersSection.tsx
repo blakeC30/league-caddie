@@ -72,7 +72,7 @@ export function MembersSection({
         <div>
           <h2 className={SECTION_TITLE}>Members</h2>
           {members && purchase && (
-            <p className={`text-sm tabular-nums ${fill >= 1 ? "text-red-700" : fill >= 0.8 ? "text-amber-800" : "text-gray-600"}`}>
+            <p className={`text-sm tabular-nums ${fill >= 1 ? "text-red-700" : fill >= 0.8 ? "font-semibold text-gray-900" : "text-gray-600"}`}>
               {members.length} of {memberLimit} places used
             </p>
           )}
@@ -120,9 +120,9 @@ export function MembersSection({
             const isRowManager = m.role === "manager";
             const fullName = [m.user.first_name, m.user.last_name].filter(Boolean).join(" ");
             return (
-              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-sm ${isMe ? "bg-green-50" : ""}`}>
+              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 text-sm ${isMe ? "bg-stone-100" : ""}`}>
                 <div className="flex-1 basis-60 min-w-0">
-                  <p className="font-medium text-gray-900 break-words">
+                  <p className={`${isMe ? "font-bold" : "font-medium"} text-gray-900 break-words`}>
                     {m.user.display_name}
                     {isMe && " (you)"}
                     {isRowManager && <span className="ml-2 font-medium text-green-800">Manager</span>}
@@ -158,7 +158,7 @@ export function MembersSection({
                       onClick={() =>
                         onConfirm({
                           title: `Remove ${m.user.display_name}?`,
-                          message: "They leave the league straight away. You can't undo this.",
+                          message: `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
                           confirmLabel: "Remove",
                           danger: true,
                           onConfirm: () => removeMember.mutate(m.user_id),

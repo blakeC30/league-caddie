@@ -13,6 +13,10 @@ export const FOCUS_INSET = "focus-visible:outline-2 focus-visible:-outline-offse
 export const BUTTON = `inline-flex items-center justify-center min-h-11 px-5 bg-green-800 hover:bg-green-900 disabled:opacity-40 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`;
 export const BUTTON_SECONDARY = `inline-flex items-center justify-center min-h-11 px-5 bg-white border border-gray-300 hover:border-gray-500 disabled:opacity-40 text-gray-800 text-sm font-medium rounded-lg transition-colors ${FOCUS}`;
 export const BUTTON_DANGER = `inline-flex items-center justify-center min-h-11 px-5 border border-red-300 hover:bg-red-50 disabled:opacity-40 text-red-700 text-sm font-semibold rounded-lg transition-colors ${FOCUS}`;
+/** The main button on a dark green panel. */
+export const BUTTON_ON_DARK = `inline-flex items-center justify-center min-h-11 px-5 bg-white hover:bg-gray-100 disabled:opacity-40 text-green-900 text-sm font-semibold rounded-lg transition-colors ${FOCUS_ON_GREEN}`;
+/** Larger, for making this week's pick. On the league card and the dashboard. */
+export const BUTTON_PICK = `inline-flex shrink-0 items-center justify-center min-h-12 px-6 bg-white hover:bg-gray-100 disabled:opacity-40 text-green-800 text-base font-bold rounded-lg shadow-md transition-colors ${FOCUS_ON_GREEN}`;
 export const TEXT_LINK = `inline-flex items-center min-h-11 text-sm font-medium text-green-800 underline-offset-4 hover:underline rounded-lg ${FOCUS}`;
 
 export const INPUT = `w-full min-h-11 bg-white border border-gray-400 rounded-lg px-3 text-base sm:text-sm text-gray-900 placeholder:text-gray-600 ${FOCUS}`;
@@ -23,6 +27,26 @@ export const MENU_ITEM = `w-full min-h-11 px-4 py-2 flex items-center justify-be
 
 export const CARD = "bg-white border border-gray-200 rounded-xl p-5 sm:p-6";
 /** On <thead>; cells are `px-4 py-2.5 text-left font-medium`. */
-export const TABLE_HEAD = "bg-green-900 text-white";
+export const TABLE_HEAD = "bg-green-800 text-white";
 export const PAGE_TITLE = "text-2xl sm:text-3xl font-semibold text-gray-900";
 export const SECTION_TITLE = "text-lg font-semibold text-gray-900";
+
+/** What a panel says about the member's golf: its background and text, and the main button to put on it. */
+export const STATUS = {
+  /** Still has to pick. */
+  act: { panel: "bg-green-700 text-white", button: BUTTON_PICK },
+  /** Their golfer, picked or playing. Also the playoff champion board. */
+  golfer: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
+  /** Season over and they won, with a `<Trophy place={1} />`. */
+  won: { panel: "bg-green-900 text-white", button: BUTTON_ON_DARK },
+  /** Season over, any other place. Second and third get a `<Trophy />` too. */
+  over: { panel: "bg-green-900 text-white", button: BUTTON_ON_DARK },
+  /** No pick, so it shows the tournament's leader or winner. */
+  leader: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
+  /** Missed week. */
+  missed: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
+  /** Not open yet. */
+  soon: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
+  /** Closed items that are not a season result. Also the title of dead-end pages. */
+  rest: { panel: "bg-stone-200 text-gray-900", button: BUTTON },
+};

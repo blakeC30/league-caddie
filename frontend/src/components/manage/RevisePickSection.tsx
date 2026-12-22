@@ -108,10 +108,7 @@ export function RevisePickSection({
                   .map((t) => ({
                     value: t.id,
                     label: fmtTournamentName(t.name),
-                    badge: t.status === "in_progress" ? "Live" : "Final",
-                    badgeColor: t.status === "in_progress"
-                      ? "bg-green-100 text-green-900"
-                      : undefined,
+                    note: t.status === "in_progress" ? "Live" : "Final",
                   })) ?? []
               }
             />

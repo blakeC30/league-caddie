@@ -4,62 +4,47 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Board } from "../components/Board";
+import { LoadError } from "../components/LoadError";
+import { TournamentFacts } from "../components/TournamentFacts";
+import { fmtTeeDay } from "../components/leaderboard/scores";
 import { PickForm } from "../components/PickForm";
 import { GolferAvatar } from "../components/GolferAvatar";
 import { PlanRequired } from "../components/PlanRequired";
 import { PlayoffPreferenceEditor } from "../components/PlayoffPreferenceEditor";
 import type { GolferInField, LeagueTournamentOut } from "../api/endpoints";
-import { useLeagueTournaments, useLeagueMembers, useLeaguePurchase } from "../hooks/useLeague";
+import { useLeague, useLeagueTournaments, useLeaguePurchase } from "../hooks/useLeague";
 import { useMyPicks, useSubmitPick, useTournamentField, useChangePick, useAllGolfers, useTournaments } from "../hooks/usePick";
-import { useAuthStore } from "../store/authStore";
-import { useMyPlayoffPod, useMyPreferences } from "../hooks/usePlayoff";
-import { fmtTournamentName, formatDate, formatPurse } from "../utils";
+import { useMyPlayoffPod, useMyPreferences, usePlayoffMatch } from "../hooks/usePlayoff";
+import { formatPoints, theTournament } from "../utils";
 import { MakePickSkeleton } from "../components/Skeleton";
-import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, PAGE_TITLE, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, FOCUS_ON_GREEN, PAGE_TITLE, STATUS, TEXT_LINK } from "../styles";
 
-const BOARD = "block bg-green-900 text-white rounded-xl px-5 sm:px-6 py-4";
-const NOTE = "text-sm text-amber-900 bg-amber-50 border border-amber-300 rounded-lg px-4 py-3";
+const NOTE = "text-sm text-gray-900 bg-stone-100 rounded-lg px-4 py-3";
 
 /** Everything this page says when there is nothing to pick. `children` replaces the default button. */
-function Message({ title, tournamentName, text, leagueId, children }: {
+function Message({ tone, label, title, tournament, text, photo, leagueId, children }: {
+  tone: keyof typeof STATUS;
+  label?: string;
   title: string;
-  tournamentName?: string;
+  tournament: LeagueTournamentOut;
   text: string;
+  photo?: ReactNode;
   leagueId: string;
   children?: ReactNode;
 }) {
   return (
-    <div className={`${CARD} max-w-lg mx-auto space-y-5`}>
-      <div className="space-y-2">
-        <h1 className={PAGE_TITLE}>{title}</h1>
-        {tournamentName && (
-          <p className="font-medium text-gray-900 first-letter:uppercase">{fmtTournamentName(tournamentName)}</p>
-        )}
-        <p className="text-sm text-gray-600">{text}</p>
-      </div>
+    <div className="max-w-2xl mx-auto space-y-5">
+      <Board tone={tone} photo={photo} tournament={<TournamentFacts tournament={tournament} />}>
+        {label && <p className="mb-1 font-semibold">{label}</p>}
+        <h1 className="text-2xl sm:text-3xl font-bold leading-tight">{title}</h1>
+        <p className="mt-2">{text}</p>
+      </Board>
       <div className="flex flex-wrap gap-3">
         {children}
         <Link to={`/leagues/${leagueId}`} className={children ? BUTTON_SECONDARY : BUTTON}>Back to dashboard</Link>
       </div>
     </div>
-  );
-}
-
-function TournamentFacts({ tournament, playoffRound }: { tournament: LeagueTournamentOut; playoffRound?: number | null }) {
-  const purse = formatPurse(tournament.purse_usd);
-  const multiplier = tournament.effective_multiplier;
-  return (
-    <>
-      <p className="text-lg font-semibold leading-snug first-letter:uppercase">{fmtTournamentName(tournament.name)}</p>
-      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-green-100 tabular-nums">
-        <span>{formatDate(tournament.start_date)}–{formatDate(tournament.end_date)}</span>
-        {purse && <span>{purse} purse</span>}
-        {multiplier > 1 && (
-          <span className={multiplier >= 2 ? "font-semibold text-amber-300" : ""}>{multiplier}× points</span>
-        )}
-        {playoffRound != null && <span>Playoff round {playoffRound}</span>}
-      </div>
-    </>
   );
 }
 
@@ -70,18 +55,20 @@ export function MakePick() {
   useEffect(() => {
     document.title = "Make Pick — League Caddie";
   }, []);
-  const [confirmed, setConfirmed] = useState<{ golferName: string; pgaTourId: string } | null>(null);
+  const [confirmed, setConfirmed] = useState<GolferInField | null>(null);
   const [confirmedPlayoff, setConfirmedPlayoff] = useState(false);
 
-  const currentUserId = useAuthStore((s) => s.user?.id);
-  const { data: members } = useLeagueMembers(leagueId!);
-  const isManager = members?.some((m) => m.user_id === currentUserId && m.role === "manager") ?? false;
+  const leagueQuery = useLeague(leagueId!);
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
 
-  const { data: leagueTournaments, isLoading: tournamentsLoading } = useLeagueTournaments(leagueId!);
-  const { data: globalScheduled } = useTournaments("scheduled");
-  const { data: globalInProgress } = useTournaments("in_progress");
-  const { data: myPicks, isLoading: picksLoading } = useMyPicks(leagueId!);
+  const tournamentsQuery = useLeagueTournaments(leagueId!);
+  const scheduledQuery = useTournaments("scheduled");
+  const inProgressQuery = useTournaments("in_progress");
+  const picksQuery = useMyPicks(leagueId!);
+  const leagueTournaments = tournamentsQuery.data;
+  const globalScheduled = scheduledQuery.data;
+  const globalInProgress = inProgressQuery.data;
+  const myPicks = picksQuery.data;
   const submitPick = useSubmitPick(leagueId!);
   const changePick = useChangePick(leagueId!);
 
@@ -125,12 +112,15 @@ export function MakePick() {
     tournament.status === "in_progress" ||
     (!hasBlockingInProgress && globallyNextTournament !== null && tournament.start_date === globallyNextTournament.start_date);
 
-  const { data: myPod } = useMyPlayoffPod(leagueId!);
+  const { data: myPod, isLoading: podLoading } = useMyPlayoffPod(leagueId!);
+  const match = usePlayoffMatch(leagueId!);
   const podIdForPrefs = myPod?.is_in_playoffs ? (myPod.active_pod_id ?? null) : null;
   const { data: myPreferences = [] } = useMyPreferences(leagueId!, podIdForPrefs);
 
-  const { data: field, isError: fieldError } = useTournamentField(tournament?.id);
-  const { data: allGolfers, isError: golfersError } = useAllGolfers();
+  const fieldQuery = useTournamentField(tournament?.id);
+  const golfersQuery = useAllGolfers();
+  const field = fieldQuery.data;
+  const allGolfers = golfersQuery.data;
 
   const existingPick = myPicks?.find((p) => p.tournament_id === tournament?.id);
 
@@ -145,8 +135,8 @@ export function MakePick() {
     ? ((allGolfers ?? []) as GolferInField[])
     : (field ?? []);
 
-  // Set of golfer IDs already used this season (for the "Used" greyed-out display).
-  const usedGolferIds = new Set(myPicks?.map((p) => p.golfer_id) ?? []);
+  // Where each golfer was already used this season
+  const usedAt = new Map(myPicks?.map((p) => [p.golfer_id, theTournament(p.tournament.name)]) ?? []);
 
   // Identify golfers whose Round 1 tee time has already passed.
   // These golfers are filtered out of the list entirely — the user should only
@@ -161,16 +151,24 @@ export function MakePick() {
   );
   const hasTeedOffGolfers = teedOffGolferIds.size > 0;
 
-  // Show skeleton while core data loads
-  // Picks too: without them the form can't tell a new pick from a change, or show used golfers.
-  if (tournamentsLoading || picksLoading) {
-    return <MakePickSkeleton />;
-  }
-
   // Purchase gate
   if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
-    return <PlanRequired leagueId={leagueId!} isManager={isManager} />;
+    return <PlanRequired leagueId={leagueId!} />;
   }
+
+  function failed(what: string, queries: { isLoadingError: boolean; refetch: () => unknown }[]) {
+    return (
+      <div className="max-w-2xl mx-auto space-y-6">
+        <h1 className={PAGE_TITLE}>Make your pick</h1>
+        <LoadError what={what} onRetry={() => queries.forEach((q) => { if (q.isLoadingError) q.refetch(); })} />
+      </div>
+    );
+  }
+
+  // Picks too: without them the form can't tell a new pick from a change, or show used golfers.
+  const needed = [leagueQuery, tournamentsQuery, scheduledQuery, inProgressQuery, picksQuery];
+  if (needed.some((q) => q.isLoadingError)) return failed("this week’s tournament", needed);
+  if (podLoading || needed.some((q) => q.isLoading)) return <MakePickSkeleton />;
 
   async function handleSubmit(golferId: string) {
     setError("");
@@ -180,34 +178,52 @@ export function MakePick() {
       } else {
         await submitPick.mutateAsync({ tournament_id: tournament!.id, golfer_id: golferId });
       }
-      const golfer = effectiveField.find((g) => g.id === golferId);
-      setConfirmed({ golferName: golfer?.name ?? "your golfer", pgaTourId: golfer?.pga_tour_id ?? "" });
+      setConfirmed(effectiveField.find((g) => g.id === golferId) ?? null);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       setError(msg ?? "Your pick wasn’t saved. Try again.");
     }
   }
 
+  if (!tournament) {
+    return (
+      <div className="max-w-2xl mx-auto space-y-6">
+        <h1 className={PAGE_TITLE}>No tournaments to pick for</h1>
+        <div className={`${CARD} space-y-5`}>
+          <p className="text-gray-700">Nothing is coming up on your league’s schedule.</p>
+          <Link to={`/leagues/${leagueId}`} className={BUTTON}>Back to dashboard</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const name = theTournament(tournament.name);
+  const message = { leagueId: leagueId!, tournament };
+  const penalty = -(leagueQuery.data?.no_pick_penalty ?? 0); // stored negative
+
   if (confirmed) {
     return (
-      <div className="max-w-lg mx-auto space-y-5">
-        <div className="bg-green-900 text-white rounded-xl px-5 sm:px-6 py-6 sm:py-8 flex items-center gap-4">
-          <GolferAvatar
-            pgaTourId={confirmed.pgaTourId}
-            name={confirmed.golferName}
-            className="w-20 h-20 ring-1 ring-white/40"
-          />
-          <div className="min-w-0">
-            <p className="text-sm text-green-100">
-              Your pick{tournament && ` for ${fmtTournamentName(tournament.name)}`}
-            </p>
-            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold leading-tight">{confirmed.golferName}</h1>
+      <div className="max-w-2xl mx-auto">
+        <div className="overflow-hidden rounded-xl bg-white shadow-lg">
+          <div className={`flex items-center gap-4 p-5 sm:px-6 ${STATUS.golfer.panel}`}>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Pick saved for {name}</p>
+              <h1 className="mt-1 text-2xl sm:text-3xl font-bold leading-tight">{confirmed.name}</h1>
+            </div>
+            <GolferAvatar pgaTourId={confirmed.pga_tour_id} name={confirmed.name} className="size-24 sm:size-28" />
           </div>
-        </div>
-        <p className="text-gray-700">You can change it until they tee off.</p>
-        <div className="flex flex-wrap gap-3">
-          <Link to={`/leagues/${leagueId}/picks`} className={BUTTON}>See my picks</Link>
-          <Link to={`/leagues/${leagueId}`} className={BUTTON_SECONDARY}>Back to dashboard</Link>
+          <div className="p-5 sm:p-6">
+            <p className="text-gray-700">
+              {confirmed.tee_time
+                ? `You can change it until ${confirmed.name} tees off, ${fmtTeeDay(confirmed.tee_time)}.`
+                : `You can change it until ${confirmed.name} tees off.`}{" "}
+              After that, you can’t pick them again this season.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link to={`/leagues/${leagueId}/picks`} className={BUTTON}>See my picks</Link>
+              <Link to={`/leagues/${leagueId}`} className={BUTTON_SECONDARY}>Back to dashboard</Link>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -220,9 +236,10 @@ export function MakePick() {
   if (confirmedPlayoff) {
     return (
       <Message
-        leagueId={leagueId!}
+        {...message}
+        tone="golfer"
+        label={match}
         title="Rankings saved"
-        tournamentName={tournament?.name}
         text="You’ll get your golfers when the tournament starts. You can change your rankings until then."
       >
         {bracketButton}
@@ -234,12 +251,12 @@ export function MakePick() {
   if (myPod?.playoff_scoring_pending) {
     return (
       <Message
-        leagueId={leagueId!}
-        title="Picks aren’t open yet"
-        tournamentName={tournament?.name}
-        text={`Waiting for official prize money from ${
-          myPod.scoring_pending_tournament_name ? fmtTournamentName(myPod.scoring_pending_tournament_name) : "the last tournament"
-        }. The playoff bracket is set after that, and then picks open.`}
+        {...message}
+        tone="soon"
+        title="Playoffs are next"
+        text={`The bracket is set once the prize money from ${
+          myPod.scoring_pending_tournament_name ? theTournament(myPod.scoring_pending_tournament_name) : "the last tournament"
+        } is official. Then you can rank your golfers.`}
       />
     );
   }
@@ -252,10 +269,11 @@ export function MakePick() {
     if (!myPod.is_in_playoffs) {
       return (
         <Message
-          leagueId={leagueId!}
-          title="No pick for you this week"
-          tournamentName={tournament?.name}
-          text="This tournament is a playoff round, and you’re not in it."
+          {...message}
+          tone="soon"
+          label={match}
+          title="You’re not in this round"
+          text="There’s nothing for you to pick this week."
         />
       );
     }
@@ -263,12 +281,13 @@ export function MakePick() {
     if (myPod.round_status === "locked") {
       return (
         <Message
-          leagueId={leagueId!}
-          title={myPod.has_submitted ? "Your rankings are locked" : "Rankings are closed"}
-          tournamentName={tournament?.name}
+          {...message}
+          tone={myPod.has_submitted ? "golfer" : "missed"}
+          label={match}
+          title={myPod.has_submitted ? "Your rankings are locked" : "You didn’t rank any golfers"}
           text={myPod.has_submitted
             ? "The tournament has started. You can see your golfers in the bracket."
-            : "The tournament has started and you didn’t rank any golfers. Each pick left empty costs the no-pick penalty."}
+            : `The tournament has started, so rankings are closed.${penalty ? ` Each pick left empty costs ${formatPoints(penalty, false)}.` : ""}`}
         >
           {bracketButton}
         </Message>
@@ -278,13 +297,15 @@ export function MakePick() {
     // round_status === "drafting" or "pending" — members can submit preferences
     if ((myPod.round_status === "drafting" || myPod.round_status === "pending") && podId && tournamentId) {
       return (
-        <div className="max-w-lg mx-auto space-y-6">
+        <div className="max-w-2xl mx-auto space-y-6">
           <h1 className={PAGE_TITLE}>Rank your golfers</h1>
-          {tournament && (
-            <div className={BOARD}>
-              <TournamentFacts tournament={tournament} playoffRound={myPod.active_round_number} />
-            </div>
-          )}
+          <Board
+            tournament={
+              <TournamentFacts tournament={tournament} extra="Playoff">
+                {match && <p className="mt-3">{match}</p>}
+              </TournamentFacts>
+            }
+          />
 
           <PlayoffPreferenceEditor
             leagueId={leagueId!}
@@ -294,7 +315,7 @@ export function MakePick() {
             picksPerRound={myPod.picks_per_round ?? undefined}
             requiredCount={myPod.required_preference_count ?? undefined}
             deadline={myPod.deadline ?? undefined}
-            isTeamEvent={tournament?.is_team_event ?? false}
+            isTeamEvent={tournament.is_team_event}
             onSaveSuccess={() => setConfirmedPlayoff(true)}
           />
 
@@ -308,27 +329,16 @@ export function MakePick() {
   }
 
   // League has a pick target but it doesn't match the globally-next PGA tournament.
-  // A skipped PGA event is still upcoming — picks must wait. Guard against the
-  // loading state (globalScheduled undefined) to avoid a flash of this screen.
-  if (tournament && tournament.status === "scheduled" && !pickTargetIsGloballyNext && globalScheduled !== undefined) {
+  // A skipped PGA event is still upcoming — picks must wait.
+  if (!pickTargetIsGloballyNext) {
     return (
       <Message
-        leagueId={leagueId!}
+        {...message}
+        tone="soon"
         title="Picks aren’t open yet"
-        tournamentName={tournament.name}
         text={precedingTournament
-          ? `They open once ${fmtTournamentName(precedingTournament.name)} finishes and its prize money is official.`
+          ? `They open once ${theTournament(precedingTournament.name)} finishes and its prize money is official.`
           : "Check back soon."}
-      />
-    );
-  }
-
-  if (!tournament) {
-    return (
-      <Message
-        leagueId={leagueId!}
-        title="No tournaments to pick for"
-        text="Nothing is coming up on your league’s schedule."
       />
     );
   }
@@ -336,31 +346,41 @@ export function MakePick() {
   // Pick is locked when:
   // 1. The user's golfer has teed off (is_locked = true), OR
   // 2. All R1 tee times have passed and the user has no pick (window permanently closed)
-  const pickLocked = existingPick?.is_locked || (tournament.all_r1_teed_off && !existingPick);
+  const tournamentPath = `/leagues/${leagueId}/tournaments/${tournament.id}`;
+  const leaderboardButton = <Link to={tournamentPath} className={BUTTON}>See leaderboard</Link>;
 
-  if (pickLocked) {
+  if (existingPick?.is_locked) {
+    const { golfer } = existingPick;
     return (
       <Message
-        leagueId={leagueId!}
-        title={existingPick ? "Your pick is locked" : "Picks are closed"}
-        tournamentName={tournament.name}
-        text={existingPick
-          ? `${existingPick.golfer.name} has teed off.`
-          : "Every golfer has teed off and you didn’t make a pick. The no-pick penalty applies when the tournament is final."}
-      />
+        {...message}
+        tone="golfer"
+        label="Your pick is locked"
+        title={golfer.name}
+        photo={<GolferAvatar pgaTourId={golfer.pga_tour_id} name={golfer.name} className="size-28" />}
+        text="Teed off. No more changes this week."
+      >
+        {leaderboardButton}
+      </Message>
     );
   }
 
-  // Error: field or golfer query failed.
-  if (fieldError || golfersError) {
+  if (tournament.all_r1_teed_off && !existingPick) {
     return (
       <Message
-        leagueId={leagueId!}
-        title="We couldn’t load the golfers"
-        tournamentName={tournament.name}
-        text="Refresh the page to try again."
-      />
+        {...message}
+        tone="missed"
+        label="Picks are closed"
+        title="You missed this one"
+        text={`Every golfer has teed off. ${penalty ? `No pick costs you ${formatPoints(penalty, false)} when ${name} is final.` : "No points this week."}`}
+      >
+        {leaderboardButton}
+      </Message>
     );
+  }
+
+  if (fieldQuery.isLoadingError || (fieldNotReleased && golfersQuery.isLoadingError)) {
+    return failed("the golfers", [fieldQuery, golfersQuery]);
   }
 
   // Still loading: field query hasn't resolved yet, or pre-field golfers haven't loaded.
@@ -370,35 +390,34 @@ export function MakePick() {
 
   // Tee times are available when the field is released and at least one entry has a tee_time set.
   const hasTeetimes = !fieldNotReleased && (field ?? []).some((g) => g.tee_time != null);
-  const tournamentDetailPath = `/leagues/${leagueId}/tournaments/${tournament.id}`;
 
   // IN_PROGRESS with no field entries — can't pick without tee time data.
   if (effectiveField.length === 0) {
     return (
       <Message
-        leagueId={leagueId!}
+        {...message}
+        tone="soon"
         title="Picks aren’t open yet"
-        tournamentName={tournament.name}
         text="The list of golfers isn’t out yet. Check back soon."
       />
     );
   }
 
   return (
-    <div className="max-w-lg mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6">
       <h1 className={PAGE_TITLE}>{existingPick ? "Change your pick" : "Make your pick"}</h1>
 
-      {/* Links to the tee times once they are out */}
-      {hasTeetimes ? (
-        <Link to={tournamentDetailPath} className={`${BOARD} hover:bg-green-800 transition-colors ${FOCUS}`}>
-          <TournamentFacts tournament={tournament} />
-          <p className="mt-2 text-sm font-medium underline underline-offset-4">See tee times</p>
-        </Link>
-      ) : (
-        <div className={BOARD}>
-          <TournamentFacts tournament={tournament} />
-        </div>
-      )}
+      <Board
+        tournament={
+          <TournamentFacts tournament={tournament}>
+            {hasTeetimes && (
+              <Link to={tournamentPath} className={`self-start mt-2 inline-flex items-center min-h-11 font-medium underline underline-offset-4 rounded-lg ${FOCUS_ON_GREEN}`}>
+                See tee times
+              </Link>
+            )}
+          </TournamentFacts>
+        }
+      />
 
       <div className="space-y-3">
         {existingPick && (
@@ -420,18 +439,17 @@ export function MakePick() {
         )}
         {fieldNotReleased && (
           <p className={NOTE}>
-            The field isn’t out yet. If your golfer doesn’t play, you score 0 and can’t use them again this season.
+            <span className="font-bold">The field isn’t out yet.</span> If your golfer doesn’t play, you score 0 and can’t use them again this season.
           </p>
         )}
         {(tournament.status === "in_progress" || hasTeedOffGolfers) && (
-          <p className={NOTE}>The tournament has started. You can still pick anyone who hasn’t teed off.</p>
+          <p className={NOTE}><span className="font-bold">The tournament has started.</span> You can still pick anyone who hasn’t teed off.</p>
         )}
       </div>
 
       <PickForm
         field={effectiveField.filter((g) => !teedOffGolferIds.has(g.id) || g.id === existingPick?.golfer_id)}
-        usedGolferIds={usedGolferIds}
-        teedOffGolferIds={teedOffGolferIds}
+        usedAt={usedAt}
         existingPick={existingPick}
         onSubmit={handleSubmit}
         submitting={submitPick.isPending || changePick.isPending}

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi, usersApi } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
 import { AuthCard, AuthError, AuthField } from "../components/AuthCard";
-import { BUTTON, FOCUS, TEXT_LINK } from "../styles";
+import { BUTTON, TEXT_LINK } from "../styles";
 
 export function ResetPassword() {
   const [searchParams] = useSearchParams();
@@ -18,18 +18,21 @@ export function ResetPassword() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
 
-  // If there's no token in the URL, show an error immediately — nothing else
-  // to render because we can't do anything without a token.
-  if (!token) {
+  // Without a working token there is nothing to do here but ask for a new link.
+  if (!token || expired) {
     return (
-      <AuthCard title="This reset link doesn't work">
-        <p className="text-sm text-gray-600">Part of the link is missing. Ask for a new one and we'll email it to you.</p>
+      <AuthCard
+        tone="redo"
+        title="This reset link doesn't work"
+        intro={`${token ? "It's invalid or has expired." : "Part of the link is missing."} Ask for a new one and we'll email it to you.`}
+      >
         <div>
           <Link to="/forgot-password" className={`${BUTTON} w-full`}>
             Get a new link
           </Link>
-          <Link to="/login" className={`${TEXT_LINK} mt-2`}>
+          <Link to="/login" className={`${TEXT_LINK} mt-2 -mb-3`}>
             Back to sign in
           </Link>
         </div>
@@ -61,7 +64,7 @@ export function ResetPassword() {
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 400) {
-        setError("This link is invalid or has expired.");
+        setExpired(true);
       } else {
         setError("Something went wrong. Please try again.");
       }
@@ -94,22 +97,13 @@ export function ResetPassword() {
           onChange={(e) => setConfirmPassword(e.target.value)}
         />
 
-        {error && (
-          <AuthError>
-            {error}{" "}
-            {error.includes("expired") && (
-              <Link to="/forgot-password" className={`font-medium underline underline-offset-4 rounded-lg ${FOCUS}`}>
-                Get a new link
-              </Link>
-            )}
-          </AuthError>
-        )}
+        {error && <AuthError>{error}</AuthError>}
 
         <button type="submit" disabled={loading} className={`${BUTTON} w-full`}>
           {loading ? "Saving…" : "Save and sign in"}
         </button>
       </form>
-      <Link to="/login" className={TEXT_LINK}>
+      <Link to="/login" className={`${TEXT_LINK} -my-3`}>
         Back to sign in
       </Link>
     </AuthCard>

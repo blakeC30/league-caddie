@@ -15,6 +15,7 @@ import {
   PlayoffConfigOut,
   playoffApi,
 } from "../api/endpoints";
+import { useAuthStore } from "../store/authStore";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -54,6 +55,22 @@ export function useBracket(leagueId: string) {
     staleTime: 30_000,         // 30 sec — draft activity updates the bracket
     refetchInterval: 60_000,   // auto-refresh while draft is active
   });
+}
+
+/**
+ * "Semifinal against Chris A." or "Round 1 against 3 others" for this week's playoff round, or the
+ * round alone when the member isn't in it. Undefined outside a playoff week and before the bracket loads.
+ */
+export function usePlayoffMatch(leagueId: string): string | undefined {
+  const userId = useAuthStore((s) => s.user?.id);
+  const { data: pod } = useMyPlayoffPod(leagueId);
+  const { data: bracket } = useBracket(leagueId);
+  const round = pod?.is_playoff_week ? bracket?.rounds.find((r) => r.tournament_id === pod.tournament_id) : undefined;
+  if (!round) return undefined;
+  const name = ["Final", "Semifinal", "Quarterfinal"][bracket!.rounds.length - round.round_number] ?? `Round ${round.round_number}`;
+  const others = round.pods.find((p) => p.members.some((m) => m.user_id === userId))?.members.filter((m) => m.user_id !== userId) ?? [];
+  if (others.length === 0) return name;
+  return `${name} against ${others.length === 1 ? others[0].display_name : `${others.length} others`}`;
 }
 
 // ── Round management ─────────────────────────────────────────────────────────

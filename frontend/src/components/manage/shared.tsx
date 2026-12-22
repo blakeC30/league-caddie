@@ -13,8 +13,8 @@ import { INPUT, MENU, MENU_ITEM } from "../../styles";
 export interface DropdownOption {
   value: string;
   label: string;
-  badge?: string;
-  badgeColor?: string;
+  /** Plain text at the right of the row, like "Live". */
+  note?: string;
 }
 
 export function DropdownSelect({
@@ -119,15 +119,11 @@ export function DropdownSelect({
                   type="button"
                   onClick={() => { onChange(opt.value); setOpen(false); setSearch(""); }}
                   className={`${MENU_ITEM} ${
-                    opt.value === value ? "bg-green-50 text-green-900 font-medium" : "hover:bg-gray-50 text-gray-900"
+                    opt.value === value ? "bg-stone-100 text-gray-900 font-medium" : "hover:bg-gray-50 text-gray-900"
                   }`}
                 >
                   <span className="truncate">{opt.label}</span>
-                  {opt.badge && (
-                    <span className={`text-xs shrink-0 font-medium px-2 py-0.5 rounded-full ${opt.badgeColor ?? "bg-gray-100 text-gray-700"}`}>
-                      {opt.badge}
-                    </span>
-                  )}
+                  {opt.note && <span className="shrink-0 text-gray-600">{opt.note}</span>}
                 </button>
               ))
             )}

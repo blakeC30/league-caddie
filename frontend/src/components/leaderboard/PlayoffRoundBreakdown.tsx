@@ -68,7 +68,7 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
               </span>
               {pod.status === "completed" && (
                 <span className="text-green-100">
-                  Final
+                  Finished
                 </span>
               )}
             </div>
@@ -81,26 +81,22 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                 </tr>
               </thead>
               <tbody>
-                {sortedMembers.map((member, i) => {
+                {sortedMembers.map((member) => {
                   const isMe = member.user_id === currentUserId;
                   const isWinner = pod.winner_user_id === member.user_id;
                   const picks = picksByMemberId.get(member.id) ?? [];
                   return (
                     <tr
                       key={member.id}
-                      className={`border-t border-gray-100 ${
-                        isMe ? "bg-green-50" : i % 2 === 0 ? "bg-white" : "bg-gray-50"
+                      className={`border-t border-gray-200 ${
+                        isMe ? "bg-stone-100" : "bg-white"
                       }`}
                     >
                       <td className="px-4 py-3 align-top">
-                        <div className="flex items-center gap-1.5">
-                          {isWinner && (
-                            <span className="text-green-700" title="Winner">★</span>
-                          )}
-                          <span className={`font-medium ${isMe ? "text-green-900" : "text-gray-900"}`}>
-                            {member.display_name}
+                        <span className={`text-gray-900 ${isWinner || isMe ? "font-bold" : "font-medium"}`}>
+                            {member.display_name}{isMe && " (you)"}
+                            {isWinner && <span className="block text-green-800">Won</span>}
                           </span>
-                        </div>
                       </td>
                       <td className="px-4 py-3 align-top">
                         {picks.length > 0 ? (
@@ -111,7 +107,7 @@ export function PlayoffRoundBreakdown({ round }: PlayoffRoundBreakdownProps) {
                                 <p key={p.id}>
                                   {p.golfer_name}
                                   {p.points_earned !== null && (
-                                    <span className="block sm:inline sm:ml-1.5 text-green-800 font-medium tabular-nums">
+                                    <span className={`block sm:inline sm:ml-1.5 ${p.points_earned < 0 ? "text-red-700" : "text-green-800"} font-medium tabular-nums`}>
                                       {formatPoints(Math.round(p.points_earned), false)}
                                     </span>
                                   )}

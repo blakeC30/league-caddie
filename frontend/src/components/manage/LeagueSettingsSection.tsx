@@ -17,20 +17,16 @@ export function LeagueSettingsSection({ league, leagueId }: LeagueSettingsSectio
   const [settingsAutoAccept, setSettingsAutoAccept] = useState(false);
   const [autoAcceptError, setAutoAcceptError] = useState("");
 
+  // Not while editing: a background refetch would wipe what the manager typed.
   useEffect(() => {
-    if (league) {
+    if (league && !settingsEditing) {
       setSettingsName(league.name);
       setSettingsNoPick(String(Math.abs(league.no_pick_penalty)));
       setSettingsAutoAccept(league.auto_accept_requests);
     }
-  }, [league]);
+  }, [league, settingsEditing]);
 
   function handleCancelSettings() {
-    if (league) {
-      setSettingsName(league.name);
-      setSettingsNoPick(String(Math.abs(league.no_pick_penalty)));
-      setSettingsAutoAccept(league.auto_accept_requests);
-    }
     setAutoAcceptError("");
     setSettingsEditing(false);
   }
@@ -114,9 +110,9 @@ export function LeagueSettingsSection({ league, leagueId }: LeagueSettingsSectio
             ["No-pick penalty", league && formatPoints(-Math.abs(league.no_pick_penalty), false)],
             ["Join without approval", league && (league.auto_accept_requests ? "On" : "Off")],
           ].map(([label, value]) => (
-            <div key={label} className="flex justify-between gap-4 py-3">
-              <dt className="text-gray-600">{label}</dt>
-              <dd className="min-w-0 text-right font-medium text-gray-900 break-words tabular-nums">{value}</dd>
+            <div key={label} className="flex justify-between sm:justify-start gap-4 py-3">
+              <dt className="shrink-0 text-gray-600 sm:w-52">{label}</dt>
+              <dd className="min-w-0 max-sm:text-right font-medium text-gray-900 break-words tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>

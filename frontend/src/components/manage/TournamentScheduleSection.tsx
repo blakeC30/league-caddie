@@ -2,9 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { LeagueTournamentOut, PlayoffConfigOut, Tournament } from "../../api/endpoints";
 import { useUpdateLeagueTournaments } from "../../hooks/useLeague";
 import { BUTTON, BUTTON_SECONDARY, CARD, SECTION_TITLE, TEXT_LINK } from "../../styles";
-import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier } from "../../utils";
+import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier, tournamentNote } from "../../utils";
 import { TournamentListSkeleton } from "../Skeleton";
-import { choiceClass, REQUIRED_ROUNDS } from "./constants";
+import { REQUIRED_ROUNDS } from "./constants";
+import { MultiplierPicker } from "./MultiplierPicker";
 
 export interface TournamentScheduleSectionProps {
   leagueId: string;
@@ -44,6 +45,7 @@ export function TournamentScheduleSection({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [multipliers, setMultipliers] = useState<Record<string, number>>({});
   const [scheduleSaved, setScheduleSaved] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const initializedRef = useRef(false);
   useEffect(() => {
@@ -131,8 +133,15 @@ export function TournamentScheduleSection({
     return new Map(playoffSlice.map((t, i) => [t.id, i + 1]));
   }, [allTournaments, selectedIds, playoffConfig, nextUpcomingTournamentId, hasInProgressTournament]);
 
-  // Group by month. Outside editing, only the tournaments on the schedule are listed.
-  const byMonth = allTournaments?.filter((t) => scheduleEditing || selectedIds.has(t.id)).reduce<Record<string, typeof allTournaments>>((acc, t) => {
+  // Outside editing, list the next three on the schedule (the last three once the season is over) until "Show all".
+  const scheduled = (allTournaments ?? [])
+    .filter((t) => selectedIds.has(t.id))
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  const upcoming = scheduled.filter((t) => t.status !== "completed");
+  const nextThree = upcoming.length ? upcoming.slice(0, 3) : scheduled.slice(-3);
+  const listed = scheduleEditing ? allTournaments : showAll ? scheduled : nextThree;
+
+  const byMonth = listed?.reduce<Record<string, Tournament[]>>((acc, t) => {
     const key = t.start_date.slice(0, 7);
     (acc[key] ??= []).push(t);
     return acc;
@@ -170,7 +179,7 @@ export function TournamentScheduleSection({
               const weekEntries = Object.entries(
                 [...monthTournaments]
                   .sort((a, b) => a.start_date.localeCompare(b.start_date))
-                  .reduce<Record<string, typeof monthTournaments>>((acc, t) => {
+                  .reduce<Record<string, Tournament[]>>((acc, t) => {
                     const wk = isoWeekKey(t.start_date);
                     (acc[wk] ??= []).push(t);
                     return acc;
@@ -194,6 +203,7 @@ export function TournamentScheduleSection({
                             const playoffRound = checked
                               ? (scheduleEditing ? editingPlayoffRoundMap : savedPlayoffRoundMap).get(t.id) ?? null
                               : null;
+                            const note = scheduleEditing ? "" : tournamentNote(t.status, effectiveMultiplier);
                             const details = (
                               <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
                                 <span className={`block font-medium break-words ${t.status === "completed" ? "text-gray-600" : "text-gray-900"}`}>
@@ -201,8 +211,8 @@ export function TournamentScheduleSection({
                                 </span>
                                 <span className="flex flex-wrap shrink-0 gap-x-3 text-gray-600 tabular-nums">
                                   <span>{formatDate(t.start_date)}</span>
-                                  {checked && !scheduleEditing && effectiveMultiplier !== 1.0 && <span>{effectiveMultiplier}× points</span>}
-                                  {playoffRound !== null && <span className="font-medium text-green-800">Playoff round {playoffRound}</span>}
+                                  {note && <span className="font-semibold text-gray-900">{note}</span>}
+                                  {playoffRound !== null && <span className="font-semibold text-gray-900">Playoff round {playoffRound}</span>}
                                 </span>
                               </span>
                             );
@@ -210,7 +220,7 @@ export function TournamentScheduleSection({
                               <li
                                 key={t.id}
                                 className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${scheduleEditing ? "px-2 py-1.5" : "py-2.5"} ${
-                                  hasWeekConflict && checked ? "bg-amber-50" : ""
+                                  hasWeekConflict && checked ? "bg-stone-100" : ""
                                 }`}
                               >
                                 {scheduleEditing ? (
@@ -230,26 +240,20 @@ export function TournamentScheduleSection({
                                 ) : details}
 
                                 {checked && scheduleEditing && (
-                                  <div role="group" aria-label={`Points multiplier for ${fmtTournamentName(t.name)}`} className="flex gap-1 max-sm:pl-8">
-                                    {[1.0, 1.5, 2.0].map((preset) => (
-                                      <button
-                                        key={preset}
-                                        type="button"
-                                        aria-pressed={effectiveMultiplier === preset}
-                                        onClick={() => setMultiplierFor(t.id, preset)}
-                                        className={choiceClass(effectiveMultiplier === preset)}
-                                      >
-                                        {preset}×
-                                      </button>
-                                    ))}
+                                  <div className="max-sm:pl-8">
+                                    <MultiplierPicker
+                                      tournamentName={fmtTournamentName(t.name)}
+                                      value={effectiveMultiplier}
+                                      onChange={(m) => setMultiplierFor(t.id, m)}
+                                    />
                                   </div>
                                 )}
                               </li>
                             );
                           })}
                           {hasWeekConflict && (
-                            <li className="px-2 py-3 bg-amber-50 text-amber-900">
-                              Only one tournament a week can count. Uncheck {fmtTournamentName(selectedInWeek[0].name)} or{" "}
+                            <li className="px-2 py-3 bg-stone-100 text-gray-900">
+                              <strong>Only one tournament a week can count.</strong> Uncheck {fmtTournamentName(selectedInWeek[0].name)} or{" "}
                               {fmtTournamentName(selectedInWeek[1].name)}.
                             </li>
                           )}
@@ -261,6 +265,11 @@ export function TournamentScheduleSection({
               );
             })}
         </div>
+      )}
+      {!scheduleEditing && scheduled.length > nextThree.length && (
+        <button type="button" onClick={() => setShowAll(!showAll)} className={BUTTON_SECONDARY}>
+          {showAll ? "Show fewer" : `Show all ${scheduled.length}`}
+        </button>
       )}
       {scheduleEditing && (
         <div className="space-y-3">

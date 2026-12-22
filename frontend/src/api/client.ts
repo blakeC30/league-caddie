@@ -47,7 +47,7 @@ api.interceptors.response.use(
     // FastAPI validation errors (422) send `detail` as a list. Callers show it as text, and rendering a list crashes the page.
     const data = error.response?.data;
     if (Array.isArray(data?.detail)) {
-      data.detail = data.detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "")).join(". ");
+      data.detail = data.detail.map((d: { msg: string }) => d.msg.replace(/^Value error, /, "").replace(/^value is not a valid email address.*/s, "Enter a valid email address.")).join(". ").replace("address..", "address.");
     }
 
     // Only attempt refresh on 401 and only once per request.
@@ -84,7 +84,8 @@ api.interceptors.response.use(
         window.location.pathname === "/" ||
         publicPaths.some((p) => window.location.pathname.startsWith(p));
       if (!onPublicPage) {
-        window.location.href = "/login?session_expired=1";
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.href = `/login?session_expired=1&next=${next}`;
       }
       // Reject with a silent error so React Query / callers don't surface
       // the raw "No refresh token provided" message to the user.
