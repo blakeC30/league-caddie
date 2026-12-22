@@ -10,10 +10,10 @@ Endpoints:
 
 import logging
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.dependencies import get_current_user
@@ -24,6 +24,7 @@ from app.models import (
     LeagueTournament,
     Pick,
     PlayoffConfig,
+    PlayoffDraftPreference,
     PlayoffPick,
     PlayoffPod,
     PlayoffPodMember,
@@ -121,6 +122,12 @@ def get_league_summaries(
         db.query(Season).filter(Season.league_id.in_(league_ids), Season.is_active.is_(True)).all()
     )
     season_by_league: dict[uuid.UUID, Season] = {s.league_id: s for s in seasons}
+    # Before the batch loads below: a cache miss commits, which expires every loaded
+    # object and would make each one reload with its own query.
+    standings_by_league = {
+        league_id: calculate_standings(db, leagues_by_id[league_id], season)
+        for league_id, season in season_by_league.items()
+    }
 
     # 3. Get all league tournaments for all leagues (batch)
     league_tournaments = (
@@ -190,50 +197,82 @@ def get_league_summaries(
     config_by_league: dict[uuid.UUID, PlayoffConfig] = {c.league_id: c for c in playoff_configs}
     config_ids = [c.id for c in playoff_configs]
 
-    # 6a. Champion per config: winner of the highest-numbered round, once completed.
-    # Seeding creates every round up front, so that round is always the final.
-    champion_by_config: dict[uuid.UUID, str] = {}
+    # 6a. Batch-load every playoff round for these configs (avoids N+1 per league)
+    config_rounds: list[PlayoffRound] = []
     if config_ids:
-        final_rounds = (
-            db.query(
-                PlayoffRound.playoff_config_id,
-                func.max(PlayoffRound.round_number).label("round_number"),
-            )
-            .filter(PlayoffRound.playoff_config_id.in_(config_ids))
-            .group_by(PlayoffRound.playoff_config_id)
-            .subquery()
+        config_rounds = (
+            db.query(PlayoffRound).filter(PlayoffRound.playoff_config_id.in_(config_ids)).all()
         )
-        champion_by_config = {
-            row.playoff_config_id: row.display_name
-            for row in db.query(PlayoffRound.playoff_config_id, User.display_name)
-            .join(
-                final_rounds,
-                (final_rounds.c.playoff_config_id == PlayoffRound.playoff_config_id)
-                & (final_rounds.c.round_number == PlayoffRound.round_number),
-            )
-            .join(PlayoffPod, PlayoffPod.playoff_round_id == PlayoffRound.id)
-            .join(User, User.id == PlayoffPod.winner_user_id)
-            .filter(PlayoffRound.status == "completed")
-        }
+    all_playoff_rounds = [
+        pr for pr in config_rounds if pr.status in ("pending", "drafting", "locked")
+    ]
+    # Seeding creates every round up front, so the highest-numbered one is the final.
+    final_by_config: dict[uuid.UUID, PlayoffRound] = {}
+    for pr in sorted(config_rounds, key=lambda pr: pr.round_number):
+        final_by_config[pr.playoff_config_id] = pr
 
-    # 6b. Batch-load all active playoff rounds for these configs (avoids N+1 per league)
-    all_playoff_rounds: list[PlayoffRound] = []
-    if config_ids:
-        all_playoff_rounds = (
-            db.query(PlayoffRound)
-            .filter(
-                PlayoffRound.playoff_config_id.in_(config_ids),
-                PlayoffRound.status.in_(["pending", "drafting", "locked"]),
+    # 6b. Leagues with a completed tournament still waiting for prize money or scoring.
+    # Same earnings gate as standings, run once per tournament however many leagues share
+    # it, and only for recent ones: the gate always passes after EARNINGS_WAIT_DAYS.
+    from app.services.scraper import EARNINGS_WAIT_DAYS, _all_earnings_available
+
+    completed = {
+        lt.tournament_id: lt.tournament
+        for lt in league_tournaments
+        if lt.tournament.status == TournamentStatus.COMPLETED.value
+    }
+    earnings_pending_ids = {
+        t.id
+        for t in completed.values()
+        if (date.today() - t.end_date).days < EARNINGS_WAIT_DAYS
+        and not _all_earnings_available(db, str(t.id))
+    }
+    results_pending_league_ids = {
+        lt.league_id for lt in league_tournaments if lt.tournament_id in earnings_pending_ids
+    }
+    if season_ids:
+        results_pending_league_ids |= {
+            row.league_id
+            for row in db.query(Pick.league_id)
+            .join(
+                LeagueTournament,
+                (LeagueTournament.league_id == Pick.league_id)
+                & (LeagueTournament.tournament_id == Pick.tournament_id),
             )
+            .filter(
+                Pick.season_id.in_(season_ids),
+                Pick.tournament_id.in_(completed),
+                Pick.points_earned.is_(None),
+            )
+            .distinct()
+        }
+    # Playoff rounds are only "completed" once scored and advanced.
+    unfinished_config_ids = {
+        pr.playoff_config_id for pr in all_playoff_rounds if pr.tournament_id in completed
+    }
+    results_pending_league_ids |= {
+        c.league_id for c in playoff_configs if c.id in unfinished_config_ids
+    }
+
+    # 6c. The final's pod, only once that round is completed
+    completed_final_ids = [pr.id for pr in final_by_config.values() if pr.status == "completed"]
+    final_pod_by_round: dict[int, PlayoffPod] = {}
+    if completed_final_ids:
+        final_pods = (
+            db.query(PlayoffPod)
+            .filter(PlayoffPod.playoff_round_id.in_(completed_final_ids))
+            .options(joinedload(PlayoffPod.winner), selectinload(PlayoffPod.members))
             .all()
         )
+        final_pod_by_round = {pod.playoff_round_id: pod for pod in final_pods}
+
     # Index by (config_id, tournament_id) for O(1) lookup
     round_by_config_tournament: dict[tuple, PlayoffRound] = {}
     for pr in all_playoff_rounds:
         if pr.tournament_id:
             round_by_config_tournament[(pr.playoff_config_id, pr.tournament_id)] = pr
 
-    # 6c. Batch-load pod memberships for current user across all active rounds
+    # 6d. Batch-load pod memberships for current user across all active rounds
     active_round_ids = [pr.id for pr in all_playoff_rounds]
     all_pod_members: list[PlayoffPodMember] = []
     if active_round_ids:
@@ -246,24 +285,43 @@ def get_league_summaries(
             )
             .all()
         )
-    # Build pod_id → round_id mapping from the already-loaded rounds
-    pod_id_to_round_id: dict[int, int] = {}
+    # Load those pods with their members, and which of the members are still in the league
+    pods_by_id: dict[int, PlayoffPod] = {}
+    approved_pairs: set[tuple[uuid.UUID, uuid.UUID]] = set()  # (league_id, user_id)
     if all_pod_members:
         pod_ids = [pm.pod_id for pm in all_pod_members]
-        pods = db.query(PlayoffPod).filter(PlayoffPod.id.in_(pod_ids)).all()
-        pod_id_to_round_id = {p.id: p.playoff_round_id for p in pods}
+        pods = (
+            db.query(PlayoffPod)
+            .filter(PlayoffPod.id.in_(pod_ids))
+            .options(selectinload(PlayoffPod.members).joinedload(PlayoffPodMember.user))
+            .all()
+        )
+        pods_by_id = {p.id: p for p in pods}
+        approved_pairs = {
+            (row.league_id, row.user_id)
+            for row in db.query(LeagueMember.league_id, LeagueMember.user_id).filter(
+                LeagueMember.league_id.in_(league_ids),
+                LeagueMember.user_id.in_({pm.user_id for p in pods for pm in p.members}),
+                LeagueMember.status == LeagueMemberStatus.APPROVED.value,
+            )
+        }
 
     # Index by round_id for O(1) lookup
     pod_member_by_round: dict[int, PlayoffPodMember] = {}
     for pm in all_pod_members:
-        round_id = pod_id_to_round_id.get(pm.pod_id)
-        if round_id:
-            pod_member_by_round[round_id] = pm
+        pod_member_by_round[pods_by_id[pm.pod_id].playoff_round_id] = pm
 
-    # 6d. Batch-load playoff picks for current user's pod memberships
+    # 6e. Batch-load playoff picks for current user's pod memberships
     pod_member_ids = [pm.id for pm in all_pod_members]
     all_playoff_picks: list[PlayoffPick] = []
+    saved_ranking_member_ids: set[int] = set()
     if pod_member_ids:
+        saved_ranking_member_ids = {
+            row.pod_member_id
+            for row in db.query(PlayoffDraftPreference.pod_member_id)
+            .filter(PlayoffDraftPreference.pod_member_id.in_(pod_member_ids))
+            .distinct()
+        }
         all_playoff_picks = (
             db.query(PlayoffPick)
             .filter(PlayoffPick.pod_member_id.in_(pod_member_ids))
@@ -296,7 +354,7 @@ def get_league_summaries(
         member_count = 0
 
         if season:
-            standings = calculate_standings(db, league, season)
+            standings = standings_by_league[m.league_id]
             member_count = len(standings)
             for i, row in enumerate(standings):
                 if str(row["user_id"]) == str(current_user.id):
@@ -412,17 +470,47 @@ def get_league_summaries(
         my_playoff_picks_out: list[LeagueSummaryPlayoffPick] = []
         playoff_scoring_pending = False
         scoring_pending_tournament_name: str | None = None
+        playoff_round_name: str | None = None
+        playoff_opponents: list[str] = []
+        playoff_rankings_saved = False
+        playoff_champion_name: str | None = None
+        playoff_result: str | None = None
 
         config = config_by_league.get(m.league_id)
+        final_round = final_by_config.get(config.id) if config else None
+        final_pod = final_pod_by_round.get(final_round.id) if final_round else None
+        if final_pod and final_pod.winner:
+            playoff_champion_name = final_pod.winner.display_name
+            if final_pod.winner_user_id == current_user.id:
+                playoff_result = "champion"
+            elif any(pm.user_id == current_user.id for pm in final_pod.members):
+                playoff_result = "runner_up"
+
         if config and config.playoff_size > 0 and current_lt is not None:
             t = current_lt.tournament
             # Look up from batch-loaded data (no per-league DB queries)
             active_round = round_by_config_tournament.get((config.id, t.id))
             if active_round:
                 is_playoff_week = True
+                rounds_left = final_round.round_number - active_round.round_number
+                playoff_round_name = {0: "Final", 1: "Semifinal", 2: "Quarterfinal"}.get(
+                    rounds_left, f"Round {active_round.round_number}"
+                )
                 pod_member = pod_member_by_round.get(active_round.id)
                 if pod_member:
                     is_in_playoffs = True
+                    playoff_rankings_saved = pod_member.id in saved_ranking_member_ids
+                    pod = pods_by_id[pod_member.pod_id]
+                    # Leave out departed members' bye slots. An eliminated slot in a pod
+                    # with no winner is a bye even if that member has since rejoined;
+                    # with a winner set (manager override) it is just the loser.
+                    playoff_opponents = [
+                        pm.user.display_name
+                        for pm in sorted(pod.members, key=lambda pm: pm.seed)
+                        if pm.user_id != current_user.id
+                        and (league.id, pm.user_id) in approved_pairs
+                        and not (pm.is_eliminated and pod.winner_user_id is None)
+                    ]
                     playoff_picks = picks_by_member_tournament.get((pod_member.id, t.id), [])
                     # For team events, include partner name. Cache partner map
                     # per tournament to avoid re-querying for each league.
@@ -439,6 +527,7 @@ def get_league_summaries(
                         my_playoff_picks_out.append(
                             LeagueSummaryPlayoffPick(
                                 golfer_name=pp.golfer.name,
+                                golfer_pga_tour_id=pp.golfer.pga_tour_id,
                                 partner_name=partner.golfer.name if partner else None,
                             )
                         )
@@ -478,10 +567,16 @@ def get_league_summaries(
                 is_manager=is_manager,
                 current_tournament=current_tournament_out,
                 my_pick=my_pick_out,
+                results_pending=league.id in results_pending_league_ids,
+                has_playoffs=bool(config and config.is_enabled and config.playoff_size > 0),
                 is_playoff_week=is_playoff_week,
                 is_in_playoffs=is_in_playoffs,
                 my_playoff_picks=my_playoff_picks_out,
-                playoff_champion_name=champion_by_config.get(config.id) if config else None,
+                playoff_round_name=playoff_round_name,
+                playoff_opponents=playoff_opponents,
+                playoff_rankings_saved=playoff_rankings_saved,
+                playoff_champion_name=playoff_champion_name,
+                playoff_result=playoff_result,
                 pick_window_open=pick_window_open,
                 preceding_tournament_name=preceding_tournament_name,
                 playoff_scoring_pending=playoff_scoring_pending,

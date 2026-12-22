@@ -105,7 +105,7 @@ All routes are prefixed with `/api/v1`.
 | GET | `/users/me` | token | Current user profile |
 | PATCH | `/users/me` | token | Update display_name |
 | GET | `/users/me/leagues` | token | User's approved leagues |
-| GET | `/users/me/league-summaries` | token | Batch league summaries (rank, pick with `golfer_pga_tour_id`, tournament, playoff context) for Leagues page. `no_pick_penalty` is the stored value (zero or negative, same as `LeagueOut`); `playoff_champion_name` is null until the final round is completed |
+| GET | `/users/me/league-summaries` | token | Batch league summaries (rank, pick with `golfer_pga_tour_id`, tournament, playoff context) for Leagues page. `no_pick_penalty` is the stored value (zero or negative, same as `LeagueOut`); `playoff_champion_name` and `playoff_result` (`champion`/`runner_up`, matched by user id) are null until the final round is completed. In a playoff week: `playoff_round_name`, `playoff_opponents` (names only, no departed members), `playoff_rankings_saved`. `has_playoffs`: enabled with size > 0 this season. `results_pending`: a completed scheduled tournament is waiting for earnings, has an unscored pick, or its playoff round has not been advanced |
 | POST | `/leagues` | token | Create league (creator → manager) |
 | GET | `/leagues/join/{invite_code}` | token | Preview league (no side effects) |
 | GET | `/leagues/my-requests` | token | User's pending requests |

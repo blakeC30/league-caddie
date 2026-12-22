@@ -1943,6 +1943,8 @@ def sync_schedule(db: Session, year: int) -> dict:
 
 
 _EARNINGS_READY_THRESHOLD = 0.80
+# Days after a tournament ends before it is scored regardless of missing earnings.
+EARNINGS_WAIT_DAYS = 3
 
 
 def _all_earnings_available(db: Session, tournament_id: str) -> bool:
@@ -2009,7 +2011,7 @@ def _all_earnings_available(db: Session, tournament_id: str) -> bool:
 
     # Escape hatch: if tournament completed >72 hours ago, score anyway.
     if ratio < _EARNINGS_READY_THRESHOLD:
-        if tournament.end_date and (date.today() - tournament.end_date).days >= 3:
+        if tournament.end_date and (date.today() - tournament.end_date).days >= EARNINGS_WAIT_DAYS:
             log.warning(
                 "Earnings gate: tournament %s completed >72h ago "
                 "(%.0f%% earnings available) — proceeding anyway",
