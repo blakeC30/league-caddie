@@ -3,7 +3,7 @@ Authentication service.
 
 Handles the two concerns that don't belong in a route handler:
   1. Password hashing and verification (bcrypt)
-  2. JWT creation and decoding (python-jose)
+  2. JWT creation and decoding (PyJWT)
   3. Google ID token verification (google-auth)
   4. Password-reset token generation and validation
 
@@ -17,7 +17,8 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 import bcrypt
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -69,30 +70,30 @@ def decode_access_token(token: str) -> dict:
     """
     Decode and validate a JWT access token.
 
-    Raises JWTError if the token is expired, malformed, or is not an access token.
-    The caller (dependencies.py) converts JWTError into an HTTP 401 response.
+    Raises PyJWTError if the token is expired, malformed, or is not an access token.
+    The caller (dependencies.py) converts PyJWTError into an HTTP 401 response.
     """
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError as exc:
+    except PyJWTError as exc:
         log.warning("JWT decode failed: %s", exc)
         raise
     if payload.get("type") != "access":
         log.warning("JWT decode failed: token is not an access token")
-        raise JWTError("Token is not an access token")
+        raise PyJWTError("Token is not an access token")
     return payload
 
 
 def decode_refresh_token(token: str) -> dict:
-    """Decode and validate a JWT refresh token. Raises JWTError on failure."""
+    """Decode and validate a JWT refresh token. Raises PyJWTError on failure."""
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError as exc:
+    except PyJWTError as exc:
         log.warning("JWT decode failed: %s", exc)
         raise
     if payload.get("type") != "refresh":
         log.warning("JWT decode failed: token is not a refresh token")
-        raise JWTError("Token is not a refresh token")
+        raise PyJWTError("Token is not a refresh token")
     return payload
 
 

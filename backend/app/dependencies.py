@@ -19,7 +19,7 @@ import uuid
 
 from fastapi import Cookie, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -57,7 +57,7 @@ def get_current_user(
     try:
         payload = decode_access_token(credentials.credentials)
         user_id = uuid.UUID(payload["sub"])
-    except (JWTError, ValueError, KeyError):
+    except (PyJWTError, ValueError, KeyError):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     user = db.query(User).filter_by(id=user_id).first()
@@ -259,7 +259,7 @@ def get_refresh_token_user(
     try:
         payload = decode_refresh_token(refresh_token)
         user_id = uuid.UUID(payload["sub"])
-    except (JWTError, ValueError, KeyError):
+    except (PyJWTError, ValueError, KeyError):
         log.warning("Refresh token decode failed — expired or malformed")
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 

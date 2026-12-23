@@ -32,7 +32,7 @@ FastAPI + Python backend for the Fantasy Golf League platform. Handles authentic
 | ORM | SQLAlchemy 2.0 (typed `Mapped` columns) |
 | Migrations | Alembic (manually applied — see [Migrations](#migrations)) |
 | Database | PostgreSQL 15 |
-| Auth | bcrypt + python-jose (JWT HS256) + google-auth (Google OAuth) |
+| Auth | bcrypt + PyJWT (HS256) + google-auth (Google OAuth) |
 | HTTP client | httpx (ESPN API calls) |
 | Scheduler | APScheduler `BackgroundScheduler` (time-driven scraper jobs) |
 | Event queue | AWS SQS (LocalStack locally, real SQS in production) |
