@@ -373,6 +373,16 @@ def get_leaderboard(
             display_position[e.id] = base_pos + offset
             playoff_tie_broken.add(e.id)
 
+    # The list was sorted before the playoff was applied, so move the winner above the
+    # runner-up. The sort is stable: everyone still sharing a position keeps their order.
+    entries.sort(
+        key=lambda e: (
+            _sort_tier(e),
+            display_position[e.id] is None,
+            display_position[e.id] or 0,
+        )
+    )
+
     # For team events, build a lookup from golfer_id → partner entry using team_competitor_id.
     partner_by_golfer_id: dict = {}  # golfer_id (UUID) → partner TournamentEntry
     if tournament.is_team_event:

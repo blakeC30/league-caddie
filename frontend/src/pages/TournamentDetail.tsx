@@ -438,8 +438,9 @@ export function TournamentDetail() {
     // For live tournaments, sort by:
     // 1. Active players first, then CUT/MDF, then WD/DQ (mirrors backend tier logic)
     // 2. Score ascending within each tier (nulls last)
-    // 3. Thru descending within the current round (more holes played ranks higher)
-    // 4. Name ascending (alphabetical tiebreaker)
+    // 3. Position, which only differs on level scores after a playoff
+    // 4. Thru descending within the current round (more holes played ranks higher)
+    // 5. Name ascending (alphabetical tiebreaker)
     if (!isCompleted) {
       // Three-tier sort matching the backend: active → CUT/MDF → WD/DQ.
       // This prevents CUT golfers from sorting by score among active players,
@@ -472,6 +473,9 @@ export function TournamentDetail() {
         if (a.total_score_to_par !== b.total_score_to_par) {
           return a.total_score_to_par! - b.total_score_to_par!;
         }
+        // Level scores share a position unless a playoff has separated them.
+        const positionDiff = (a.finish_position ?? 0) - (b.finish_position ?? 0);
+        if (positionDiff !== 0) return positionDiff;
         const thruDiff = getThru(b) - getThru(a);
         if (thruDiff !== 0) return thruDiff;
         return a.golfer_name.localeCompare(b.golfer_name);
