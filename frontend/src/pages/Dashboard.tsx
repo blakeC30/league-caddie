@@ -1,44 +1,25 @@
 /**
  * Dashboard — per-league home page.
  *
- * Shows the current tournament beside the member's own week, then the top of the
- * standings. Once every tournament is played: the playoff champion and the season result.
+ * One card for the current tournament and what it means for this member, or the
+ * season result once every tournament is played. Then the top of the standings.
  */
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ComponentProps } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useLeague, useLeagueTournaments, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
-import { formatOrdinal, formatPoints, theTournament } from "../utils";
+import { formatOrdinal, formatPoints, formatRank, theTournament, tournamentTitle } from "../utils";
 import { useMyPicks, useStandings, useTournamentField, useTournamentLeaderboard, useTournaments, useTournamentSyncStatus } from "../hooks/usePick";
 import { useBracket, useMyPlayoffPicks, useMyPlayoffPod, usePlayoffMatch } from "../hooks/usePlayoff";
 import { useAuthStore } from "../store/authStore";
 import { Board } from "../components/Board";
-import { GolferAvatar } from "../components/GolferAvatar";
 import { LoadError } from "../components/LoadError";
-import { Medal } from "../components/Medal";
 import { PlanRequired } from "../components/PlanRequired";
 import { DashboardSkeleton, SkeletonStandingsTable } from "../components/Skeleton";
 import { StandingsTable } from "../components/StandingsTable";
-import { TournamentFacts } from "../components/TournamentFacts";
-import { Trophy } from "../components/Trophy";
-import { GolferLines } from "../components/leaderboard/GolferLines";
-import { currentRound, fmtTeeDay, gapLine, leadLine, scoreLine, todayLine } from "../components/leaderboard/scores";
-import type { LeaderboardEntry, StandingsRow } from "../api/endpoints";
-import { BUTTON_SECONDARY, CARD, FOCUS_ON_GREEN, PAGE_TITLE, SECTION_TITLE, STATUS, TEXT_LINK } from "../styles";
-
-const PHOTO = "size-28 sm:size-36";
-const LINK_ON_GREEN = `inline-flex items-center min-h-11 font-medium text-white underline underline-offset-4 rounded-lg ${FOCUS_ON_GREEN}`;
-
-/** The member's half of a board: a line, the large line, a line. */
-function Says({ label, title, children }: { label?: string; title: string; children?: ReactNode }) {
-  return (
-    <>
-      {label && <p className="mb-1 font-semibold">{label}</p>}
-      <p className="font-display text-3xl sm:text-4xl font-bold leading-tight">{title}</p>
-      {children && <div className="mt-2">{children}</div>}
-    </>
-  );
-}
+import { currentRound, fmtTeeDay, fmtTeeShort, outLine, scoreFacts, scoreLine, teesOff, todayLine } from "../components/leaderboard/scores";
+import type { StandingsRow } from "../api/endpoints";
+import { BUTTON_SECONDARY, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
 
 /** Who won, or how many share first place. */
 function winnerLine(rows: StandingsRow[], season: string): string {
@@ -106,8 +87,10 @@ export function Dashboard() {
   // Only show the playoff button after the bracket is seeded (regular season complete + earnings published).
   const playoffSeeded = !!bracket && bracket.rounds.length > 0;
 
-  /** The current tournament beside what it means for this member. */
-  function weekBoard(t: NonNullable<typeof active>) {
+  const bracketAction = { to: `/leagues/${leagueId}/standings?view=bracket`, label: "See bracket" };
+
+  /** What the current tournament means for this member. */
+  function weekCard(t: NonNullable<typeof active>) {
     // Pick window is open when the tournament is in_progress, or when it's the globally-next
     // scheduled PGA tournament. If the league skipped a PGA event, picks stay closed until that
     // event completes and its earnings publish. Events with the same start_date don't block each other.
@@ -118,150 +101,145 @@ export function Dashboard() {
       .sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
 
     const entries = leaderboard?.entries ?? [];
-    const lead = leadLine(entries);
     const round = currentRound(entries);
-    const teeTimes = (field ?? []).flatMap((g) => g.tee_time ?? []).sort();
+    const firstTee = (field ?? []).flatMap((g) => g.tee_time ?? []).sort()[0];
+    const leaderboardAction = isLive ? { to: `/leagues/${leagueId}/tournaments/${t.id}`, label: "Leaderboard" } : undefined;
 
-    const facts = (
-      <TournamentFacts tournament={t} extra={myPod?.is_playoff_week && "Playoff"}>
-        {lead && <p className="mt-3">{lead}</p>}
-        {(isLive || teeTimes.length > 0) && (
-          <p className="mt-2">
-            <Link to={`/leagues/${leagueId}/tournaments/${t.id}`} className={LINK_ON_GREEN}>
-              {isLive ? "See leaderboard" : "See tee times"}
-            </Link>
-          </p>
-        )}
-      </TournamentFacts>
-    );
-    const mark = (
-      <span aria-hidden="true" className="max-sm:hidden md:max-lg:hidden flex size-28 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-white text-5xl font-bold">?</span>
-    );
-    const board = (tone: keyof typeof STATUS, says: ReactNode, photo?: ReactNode) => (
-      <Board tournament={facts} tone={tone} photo={photo}>{says}</Board>
-    );
-
-    /** One golfer large, or several in a list, with scores once they have started. */
-    const golfersBoard = (golfers: { pgaTourId: string; name: string; entry?: LeaderboardEntry }[], waiting: ReactNode, playoff?: string) => {
-      if (golfers.length > 1) {
-        return board("golfer", (
-          <>
-            <p className="font-semibold">{playoff}</p>
-            <GolferLines golfers={golfers.map((g) => ({ ...g, note: g.entry && (scoreLine(g.entry) ?? todayLine(g.entry, round)) }))} />
-          </>
-        ));
-      }
-      const [g] = golfers;
-      const score = g.entry && scoreLine(g.entry);
-      const photo = <GolferAvatar pgaTourId={g.pgaTourId} name={g.name} className={PHOTO} />;
-      if (!score) return board("golfer", <Says label={playoff ?? "Your pick"} title={g.name}>{waiting}</Says>, photo);
-      return board("golfer", (
-        <Says label={playoff ? g.name : `Your pick, ${g.name}`} title={score}>
-          <p>{g.entry!.status === "CUT" ? "No points this week" : todayLine(g.entry!, round) ?? gapLine(g.entry!, entries)}</p>
-          {playoff && <p className="mt-2 font-semibold text-balance">{playoff}</p>}
-        </Says>
-      ), photo);
-    };
+    const top = tournamentTitle(t);
 
     if (myPod?.is_playoff_week) {
       if (!myPod.is_in_playoffs) {
-        return board("soon", <Says label={match} title="You’re not in this round" />);
+        return <Board {...top} label={match} title="You’re not in this round" action={bracketAction} />;
       }
       if (!isLive && (myPod.round_status === "drafting" || myPod.round_status === "pending")) {
-        return myPod.has_submitted
-          ? board("golfer", (
-              <Says label={match} title="Rankings saved">
-                <p>You’ll get your golfers when the tournament starts.</p>
-                <Link to={pickPath} className={`${STATUS.golfer.button} mt-4`}>Change rankings</Link>
-              </Says>
-            ))
-          : board("act", (
-              <Says label={match} title="Rank your golfers">
-                {myPod.deadline && <p>Rankings lock {fmtTeeDay(myPod.deadline)}.</p>}
-                <Link to={pickPath} className={`${STATUS.act.button} mt-5`}>Rank golfers</Link>
-              </Says>
-            ));
+        return myPod.has_submitted ? (
+          <Board
+            {...top}
+            label={match}
+            title="Rankings saved"
+            text="You’ll get your golfers when the tournament starts."
+            action={{ to: pickPath, label: "Change rankings" }}
+          />
+        ) : (
+          <Board
+            {...top}
+            label={match}
+            title="Rank your golfers"
+            text={myPod.deadline && `Rankings lock ${fmtTeeDay(myPod.deadline)}.`}
+            action={{ to: pickPath, label: "Rank golfers" }}
+          />
+        );
       }
-      const picks = myPlayoffPicks?.find((p) => p.tournament_id === myPod.tournament_id)?.picks ?? [];
-      if (picks.length > 0) {
-        return golfersBoard(picks.map((p) => ({
-          pgaTourId: p.golfer_pga_tour_id,
-          name: p.partner_name ? `${p.golfer_name} and ${p.partner_name}` : p.golfer_name,
-          entry: entries.find((e) => e.golfer_pga_tour_id === p.golfer_pga_tour_id),
-        })), null, match);
+      const golfers = (myPlayoffPicks?.find((p) => p.tournament_id === myPod.tournament_id)?.picks ?? []).map((p) => ({
+        pgaTourId: p.golfer_pga_tour_id,
+        name: p.partner_name ? `${p.golfer_name} and ${p.partner_name}` : p.golfer_name,
+        entry: entries.find((e) => e.golfer_pga_tour_id === p.golfer_pga_tour_id),
+      }));
+      if (golfers.length > 0) {
+        const only = golfers.length === 1 ? golfers[0].entry : undefined;
+        return (
+          <Board
+            {...top}
+            label={match ?? "Your golfers"}
+            golfers={golfers.map(({ entry, ...g }) => ({ ...g, note: entry && (scoreLine(entry) ?? todayLine(entry, round)) }))}
+            text={only && (outLine(only) ?? (only.total_score_to_par === null && todayLine(only, round)))}
+            facts={only && scoreFacts(only, round)}
+            action={bracketAction}
+          />
+        );
       }
-      return myPod.has_submitted
-        ? board("golfer", <Says label={match} title="Rankings saved">Your golfers will show here once they’re assigned.</Says>)
-        : board("missed", (
-            <Says label={match} title="You didn’t rank any golfers">
-              {league!.no_pick_penalty < 0
-                ? `Each pick left empty costs ${formatPoints(-league!.no_pick_penalty, false)}.`
-                : "Picks left empty score no points."}
-            </Says>
-          ));
+      return myPod.has_submitted ? (
+        <Board {...top} label={match} title="Rankings saved" text="Your golfers will show here once they’re assigned." action={bracketAction} />
+      ) : (
+        <Board
+          {...top}
+          label={match}
+          title="You didn’t rank any golfers"
+          text={league!.no_pick_penalty < 0
+            ? `Each pick left empty costs ${formatPoints(-league!.no_pick_penalty, false)}.`
+            : "Picks left empty score no points."}
+          action={bracketAction}
+        />
+      );
     }
 
     // Bracket can't be seeded yet
     if (myPod?.playoff_scoring_pending) {
       const pending = myPod.scoring_pending_tournament_name;
-      return board("soon", (
-        <Says title="Playoffs are next">
-          The bracket is set once the prize money {pending && `from ${theTournament(pending)} `}is official.
-        </Says>
-      ));
+      return (
+        <Board
+          {...top}
+          title="Playoffs are next"
+          text={`The bracket is set once the prize money ${pending ? `from ${theTournament(pending)} ` : ""}is official.`}
+        />
+      );
     }
 
     const pick = myPicks.find((p) => p.tournament_id === t.id);
     if (pick) {
-      const tee = field?.find((g) => g.id === pick.golfer_id)?.tee_time;
-      return golfersBoard([{
+      const inField = field?.find((g) => g.id === pick.golfer_id);
+      const entry = entries.find((e) => e.golfer_id === pick.golfer_id || e.partner_golfer_id === pick.golfer_id);
+      const scores = entry ? scoreFacts(entry, round) : [];
+      const out = entry && outLine(entry);
+      const started = scores.length > 0 || !!out;
+      const golfers = [{
         pgaTourId: pick.golfer.pga_tour_id,
-        name: pick.golfer.name,
-        entry: entries.find((e) => e.golfer_id === pick.golfer_id || e.partner_golfer_id === pick.golfer_id),
-      }], !pick.is_locked && (
-        <>
-          <p>{tee ? `Tees off ${fmtTeeDay(tee)}` : "You can change it until they tee off."}</p>
-          {pickWindowOpen && <Link to={pickPath} className={`${STATUS.golfer.button} mt-4`}>Change pick</Link>}
-        </>
-      ));
+        name: inField?.partner_name ? `${pick.golfer.name} and ${inField.partner_name}` : pick.golfer.name,
+      }];
+      return (
+        <Board
+          {...top}
+          label="Your pick"
+          golfers={golfers}
+          text={out
+            ? entry.status === "CUT" ? `${out}, no points this week` : out
+            : !started && !inField?.tee_time && !pick.is_locked && "You can change it until they tee off."}
+          facts={scores}
+          tee={!started && inField?.tee_time ? teesOff(inField.tee_time) : undefined}
+          action={!pick.is_locked && !started && pickWindowOpen ? { to: pickPath, label: "Change pick" } : leaderboardAction}
+        />
+      );
     }
 
     if (t.all_r1_teed_off) {
       const penalty = league!.no_pick_penalty;
-      return board("missed", (
-        <Says label="No pick this week" title={penalty ? formatPoints(penalty, false) : "No points"}>
-          <p>{penalty ? "Taken off your total once the prize money is official" : "Every golfer has teed off."}</p>
-        </Says>
-      ));
+      return (
+        <Board
+          {...top}
+          title="No pick this week"
+          text={penalty ? "Taken off once the prize money is official" : "No points this week"}
+          facts={penalty ? [[formatPoints(penalty, false), "Off your total"]] : undefined}
+          action={leaderboardAction}
+        />
+      );
     }
     if (!pickWindowOpen) {
-      return board("soon", (
-        <Says label="Your pick" title="Picks aren’t open yet">
-          <p>
-            {preceding
-              ? `They open once ${theTournament(preceding.name)} finishes and its prize money is official.`
-              : "Check back soon."}
-          </p>
-        </Says>
-      ));
+      return (
+        <Board
+          {...top}
+          title="Picks aren’t open yet"
+          text={preceding
+            ? `They open once ${theTournament(preceding.name)} finishes and its prize money is official.`
+            : "Check back soon."}
+        />
+      );
     }
-    return board("act", (
-      <Says title="Who’s your pick?">
-        <p>
-          {isLive
-            ? "You can still pick anyone who hasn’t teed off."
-            : teeTimes[0]
-            ? `First tee time is ${fmtTeeDay(teeTimes[0])}.`
-            : "You can change your pick until your golfer tees off."}
-        </p>
-        <Link to={pickPath} className={`${STATUS.act.button} mt-5`}>Choose a golfer</Link>
-      </Says>
-    ), mark);
+    return (
+      <Board
+        {...top}
+        title="Who’s your pick?"
+        text={isLive
+          ? "You can still pick anyone who hasn’t teed off."
+          : !firstTee && "You can change your pick until your golfer tees off."}
+        tee={!isLive && firstTee ? { text: `First tee time is ${fmtTeeDay(firstTee)}`, fact: [fmtTeeShort(firstTee), "First tee time"] } : undefined}
+        action={{ to: pickPath, label: "Choose a golfer" }}
+      />
+    );
   }
 
-  /** Every tournament is played and paid. */
-  function seasonOver() {
-    if (!standings) return null; // The standings section below shows the loading or failed state
+  /** Every tournament is played and paid. The playoff result comes first when there is one. */
+  function seasonCard() {
+    if (!standings || standings.rows.length === 0) return null; // The standings section below shows the loading, failed or empty state
     const { rows, season_year } = standings;
     const me = rows.find((r) => r.user_id === currentUserId);
 
@@ -270,87 +248,45 @@ export function Dashboard() {
     const final = finalRound?.status === "completed" ? finalRound.pods[0] : undefined;
     const champion = final?.members.find((m) => m.user_id === final.winner_user_id);
     const runnerUp = final?.members.find((m) => m.user_id !== final.winner_user_id);
-
-    const best = myPicks
-      .filter((p) => p.points_earned !== null && p.points_earned > 0 && tournaments.some((t) => t.id === p.tournament_id && !t.is_playoff_round))
-      .sort((a, b) => b.points_earned! - a.points_earned!)[0];
     const iWonPlayoffs = champion !== undefined && champion.user_id === currentUserId;
     const iLostFinal = champion !== undefined && runnerUp?.user_id === currentUserId;
-    const place = iWonPlayoffs ? 1 : iLostFinal ? 2 : !playoffSeeded && me && me.rank <= 3 ? (me.rank as 1 | 2 | 3) : null;
+
+    const season = tournaments.filter((t) => t.status === "completed" && !t.is_playoff_round);
+    const picked = season.filter((t) => myPicks.some((p) => p.tournament_id === t.id)).length;
+    const result = ((): Pick<ComponentProps<typeof Board>, "trophy" | "title" | "text"> => {
+      if (champion) {
+        const inFinal = champion.total_points !== null ? `${formatPoints(champion.total_points, false)} in the final` : "";
+        if (iLostFinal) return { trophy: 2, title: "2nd in the playoffs", text: `${champion.display_name} won${inFinal && ` with ${inFinal}`}` };
+        return {
+          trophy: 1,
+          title: iWonPlayoffs ? "You won the playoffs!" : `${champion.display_name} won the playoffs`,
+          text: [inFinal, runnerUp && `beating ${runnerUp.display_name}`].filter(Boolean).join(", "),
+        };
+      }
+      if (playoffSeeded) return { title: "The playoff results aren’t final yet" };
+      const winner = winnerLine(rows, "season");
+      if (!me || me.rank > 3) return { title: winner };
+      const trophy = me.rank as 1 | 2 | 3;
+      if (me.is_tied) return { trophy, title: `You tied for ${formatOrdinal(me.rank)}`, text: winner };
+      if (me.rank > 1) return { trophy, title: `You finished ${formatOrdinal(me.rank)}`, text: winner };
+      return { trophy, title: "You won!", text: rows[1] && `${formatPoints(me.total_points - rows[1].total_points, false)} ahead of 2nd` };
+    })();
+    const mine = iWonPlayoffs || iLostFinal || (!playoffSeeded && !!me && me.rank <= 3);
 
     return (
-      <>
-        {champion && (
-          <section className={`flex items-center gap-4 rounded-xl p-5 sm:p-8 ${STATUS.golfer.panel}`}>
-            <div className="min-w-0 flex-1">
-              <h2 className="font-semibold">Playoff champion</h2>
-              {/* Long names get a smaller size on phones so they don't break mid-word beside the trophy */}
-              <p className={`mt-1 font-display font-bold leading-none break-words sm:text-6xl ${champion.display_name.length > 8 ? "text-3xl" : "text-[40px]"}`}>
-                {champion.display_name}
-              </p>
-              {champion.total_points !== null && (
-                <p className="mt-3 tabular-nums">
-                  {formatPoints(champion.total_points, false)} in the final
-                  {runnerUp && `, beating ${runnerUp.display_name}`}
-                </p>
-              )}
-              <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={`${LINK_ON_GREEN} mt-2`}>See bracket</Link>
-            </div>
-            <Trophy place={1} className="size-20 sm:size-36" />
-          </section>
-        )}
-
-        {rows.length > 0 && (
-          <Board
-            tone="over"
-            photo={place && <Trophy place={place} className="size-20 sm:size-28" />}
-            tournament={
-              <>
-                <h2 className="text-2xl sm:text-3xl font-bold leading-tight text-balance">{winnerLine(rows, playoffSeeded ? "regular season" : "season")}</h2>
-                <p className="mt-2 text-green-100">{season_year} season, {rows.length} member{rows.length === 1 ? "" : "s"}</p>
-                <ol className="mt-5 space-y-2">
-                  {rows.slice(0, 3).map((row) => (
-                    <li key={row.user_id} className="flex items-center gap-3">
-                      <Medal rank={row.rank} isTied={row.is_tied} />
-                      <span className="min-w-0 flex-1 font-semibold">{row.display_name}</span>
-                      <span className="tabular-nums">
-                        <span className="sm:hidden">{formatPoints(row.total_points)}</span>
-                        <span className="max-sm:hidden">{formatPoints(row.total_points, false)}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-                {playoffSeeded && !champion && <p className="mt-4 font-semibold">The playoff results aren’t final yet.</p>}
-                <div className="mt-3 flex flex-wrap gap-x-6">
-                  {playoffSeeded && !champion && (
-                    <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={LINK_ON_GREEN}>See bracket</Link>
-                  )}
-                  <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={LINK_ON_GREEN}>Full standings</Link>
-                </div>
-              </>
-            }
-          >
-            {me && (
-              <>
-                <p className="font-display text-xl font-bold">
-                  {iWonPlayoffs
-                    ? "You won the playoffs!"
-                    : iLostFinal
-                    ? "2nd in the playoffs"
-                    : me.rank === 1 && !me.is_tied && !playoffSeeded
-                    ? "You won!"
-                    : `You ${me.is_tied ? "tied for" : "finished"} ${formatOrdinal(me.rank)}`}
-                </p>
-                <p className="mt-1">
-                  {iWonPlayoffs || iLostFinal ? `${me.is_tied ? "Tied for " : ""}${formatOrdinal(me.rank)} of` : "Out of"} {rows.length} members {playoffSeeded ? "in the regular season" : "this season"}
-                </p>
-                <p className="mt-3 tabular-nums">{formatPoints(me.total_points, false)} in total</p>
-                {best && <p className="tabular-nums">Best pick: {best.golfer.name}, {formatPoints(best.points_earned)}</p>}
-              </>
-            )}
-          </Board>
-        )}
-      </>
+      <Board
+        name={`${season_year} season`}
+        status="Final"
+        details={[`${rows.length} ${rows.length === 1 ? "member" : "members"}`, `${season.length} ${season.length === 1 ? "tournament" : "tournaments"}`]}
+        over
+        {...result}
+        facts={me && [
+          [formatPoints(me.total_points), mine ? "Points" : "Your points"],
+          [me.is_tied ? formatRank(me.rank, true) : formatOrdinal(me.rank), playoffSeeded ? (mine ? "Season place" : "Your place") : `of ${rows.length}`],
+          [`${picked} of ${season.length}`, "Picks made"],
+        ]}
+        action={playoffSeeded ? bracketAction : { to: `/leagues/${leagueId}/standings?view=standings&expand=1`, label: "Full standings" }}
+      />
     );
   }
 
@@ -361,57 +297,51 @@ export function Dashboard() {
     <div className="space-y-6">
       <h1 className={`${PAGE_TITLE} break-words`}>{league.name}</h1>
 
-      {active ? weekBoard(active) : pending ? (
-        <Board tournament={<TournamentFacts tournament={pending} extra="Final" />} tone="soon">
-          <Says label="Nearly there" title="Waiting for official prize money">
-            <p>
-              {theTournament(pending.name).replace(/^t/, "T")} is over. The standings update once its prize money is official.
-            </p>
-          </Says>
-        </Board>
-      ) : isSeasonOver ? seasonOver() : (
-        <div className={CARD}>
-          <h2 className={SECTION_TITLE}>No tournaments scheduled</h2>
-          <p className="mt-1 text-sm text-gray-600 max-w-prose">
-            {isManager
-              ? "Choose your tournaments on the Manage page."
-              : "Your league manager hasn’t set up the tournament schedule yet."}
-          </p>
-        </div>
+      {active ? weekCard(active) : pending ? (
+        <Board
+          {...tournamentTitle(pending)}
+          title="Waiting for official prize money"
+          text="The standings update once it’s in."
+          action={{ to: `/leagues/${leagueId}/tournaments/${pending.id}`, label: "Leaderboard" }}
+        />
+      ) : isSeasonOver ? seasonCard() : (
+        <Board
+          name="Schedule"
+          title="No tournaments yet"
+          text={isManager ? "Choose the tournaments your league plays." : "Your league manager hasn’t set up the schedule."}
+          action={isManager ? { to: `/leagues/${leagueId}/manage`, label: "Manage league" } : undefined}
+        />
       )}
 
-      {/* The season board already shows the top three */}
-      {!(isSeasonOver && standings) && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between gap-x-4 flex-wrap">
-            <div>
-              <h2 className={SECTION_TITLE}>Standings</h2>
-              {standings?.rows[0]?.last_result && (
-                <p className="text-sm text-gray-600">After {theTournament(standings.rows[0].last_result.tournament_name)}</p>
-              )}
-            </div>
-            {playoffSeeded && (
-              <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>Playoff Bracket</Link>
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center justify-between gap-x-4 flex-wrap">
+          <div>
+            <h2 className={SECTION_TITLE}>Standings</h2>
+            {standings?.rows[0]?.last_result && (
+              <p className="text-sm text-gray-600">After {theTournament(standings.rows[0].last_result.tournament_name)}</p>
             )}
           </div>
-          {standings ? (
-            <>
-              <StandingsTable leagueId={leagueId!} rows={standings.rows} />
-              {standings.rows.length > 5 && (
-                <p className="text-center">
-                  <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={TEXT_LINK}>
-                    View all {standings.rows.length} members
-                  </Link>
-                </p>
-              )}
-            </>
-          ) : standingsFailed ? (
-            <LoadError what="the standings" onRetry={() => void refetchStandings()} />
-          ) : (
-            <SkeletonStandingsTable rows={5} />
+          {playoffSeeded && !isSeasonOver && (
+            <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>Playoff Bracket</Link>
           )}
-        </section>
-      )}
+        </div>
+        {standings ? (
+          <>
+            <StandingsTable leagueId={leagueId!} rows={standings.rows} />
+            {standings.rows.length > 5 && !(isSeasonOver && !playoffSeeded) && (
+              <p className="text-center">
+                <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={TEXT_LINK}>
+                  View all {standings.rows.length} members
+                </Link>
+              </p>
+            )}
+          </>
+        ) : standingsFailed ? (
+          <LoadError what="the standings" onRetry={() => void refetchStandings()} />
+        ) : (
+          <SkeletonStandingsTable rows={5} />
+        )}
+      </section>
 
       {/* Quick links */}
       <div className="flex justify-center gap-2">

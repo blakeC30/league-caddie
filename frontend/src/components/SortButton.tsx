@@ -1,13 +1,14 @@
 /**
- * SortButton — sortable column header button. Use `onGreen` inside a green table header.
+ * SortButton — sortable column header button. Use `onGreen` inside a green table header, which sets its text size and weight.
  */
 
+import type { ReactNode } from "react";
 import { FOCUS, FOCUS_ON_GREEN } from "../styles";
 
 export type SortDir = "asc" | "desc";
 
 export interface SortButtonProps {
-  label: string;
+  label: ReactNode;
   active: boolean;
   dir: SortDir;
   onClick: () => void;
@@ -17,13 +18,13 @@ export interface SortButtonProps {
 
 export function SortButton({ label, active, dir, onClick, align = "left", onGreen = false }: SortButtonProps) {
   const color = onGreen
-    ? `${active ? "text-white font-semibold" : "text-green-100 font-medium hover:text-white"} ${FOCUS_ON_GREEN}`
-    : `${active ? "text-green-800 font-semibold" : "text-gray-600 font-medium hover:text-gray-900"} ${FOCUS}`;
+    ? `${active ? "text-white" : "text-green-100 hover:text-white"} ${FOCUS_ON_GREEN}`
+    : `text-sm ${active ? "text-green-800 font-semibold" : "text-gray-600 font-medium hover:text-gray-900"} ${FOCUS}`;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1 min-h-11 text-sm rounded-lg transition-colors ${align === "right" ? "flex-row-reverse" : ""} ${color}`}
+      className={`inline-flex items-center gap-1 min-h-11 rounded-lg transition-colors ${align === "right" ? "flex-row-reverse" : ""} ${color}`}
     >
       {label}
       <svg className="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">

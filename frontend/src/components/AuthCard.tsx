@@ -16,7 +16,7 @@ export function AuthCard({ title, intro, tone = "go", children }: { title: React
           League Caddie
         </Link>
         <div className="overflow-hidden rounded-xl bg-white">
-          <div className={`px-5 sm:px-6 py-6 ${STATUS[tone === "go" ? "golfer" : "rest"].panel}`}>
+          <div className={`px-5 sm:px-6 py-6 ${STATUS[tone === "go" ? "week" : "rest"]}`}>
             <h1 className="text-2xl font-bold leading-tight text-balance break-words">{title}</h1>
             {intro && <p className="mt-2 text-sm">{intro}</p>}
           </div>

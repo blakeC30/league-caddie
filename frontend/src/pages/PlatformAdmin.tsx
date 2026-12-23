@@ -19,7 +19,7 @@ import { useMyLeagues } from "../hooks/useLeague";
 import { useTournaments } from "../hooks/usePick";
 import { Spinner } from "../components/Spinner";
 import { SkeletonBlock, TournamentListSkeleton } from "../components/Skeleton";
-import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
 const CODE = "bg-gray-100 px-1 py-0.5 rounded";
 const LABEL = "block text-sm font-medium text-gray-900 mb-1";
@@ -317,13 +317,13 @@ export function PlatformAdmin() {
           <p className={`${CARD} text-sm text-gray-600`}>No tournaments found. Run a full sync first.</p>
         ) : (
           <div className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className={TABLE}>
               <thead className={TABLE_HEAD}>
                 <tr>
-                  <th className="px-3 sm:px-4 py-3 text-left font-medium">Tournament</th>
-                  <th className="px-3 sm:px-4 py-3 text-left font-medium hidden sm:table-cell">Dates</th>
-                  <th className="px-3 sm:px-4 py-3 text-left font-medium">Status</th>
-                  <th className="px-3 sm:px-4 py-3 text-right font-medium">Actions</th>
+                  <th className="text-left">Tournament</th>
+                  <th className="text-left hidden sm:table-cell">Dates</th>
+                  <th className="text-left">Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
@@ -334,22 +334,22 @@ export function PlatformAdmin() {
                   return (
                     <tr key={t.id} className="hover:bg-gray-50 transition-colors">
                       {/* Name */}
-                      <td className="px-3 sm:px-4 py-3.5 font-medium text-gray-900">
+                      <td className="py-3.5 font-medium text-gray-900">
                         {t.name}
                       </td>
 
                       {/* Dates — hidden on mobile */}
-                      <td className="px-3 sm:px-4 py-3.5 text-gray-600 hidden sm:table-cell whitespace-nowrap">
+                      <td className="py-3.5 text-gray-600 hidden sm:table-cell whitespace-nowrap">
                         {t.start_date} – {t.end_date}
                       </td>
 
                       {/* Status */}
-                      <td className={`px-3 sm:px-4 py-3.5 ${t.status === "in_progress" ? "font-semibold text-green-800" : "text-gray-600"}`}>
+                      <td className={`py-3.5 ${t.status === "in_progress" ? "font-semibold text-green-800" : "text-gray-600"}`}>
                         {{ completed: "Completed", in_progress: "In Progress", scheduled: "Scheduled" }[t.status]}
                       </td>
 
                       {/* Sync action buttons */}
-                      <td className="px-3 sm:px-4 py-3.5 text-right">
+                      <td className="py-3.5 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           {/* Result indicator */}
                           {state === "done" && (

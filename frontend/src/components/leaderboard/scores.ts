@@ -2,6 +2,7 @@
 
 import type { LeaderboardEntry } from "../../api/endpoints";
 import { formatOrdinal } from "../../utils";
+import type { Fact } from "../Board";
 
 const OUT: Record<string, string> = {
   CUT: "Missed the cut",
@@ -21,9 +22,19 @@ export function fmtTeeTime(iso: string, startedOnBack: boolean | null): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (startedOnBack ? "*" : "");
 }
 
-/** "Thursday at 9:14 AM", with the time kept on one line. */
-export function fmtTeeDay(iso: string): string {
-  return `${new Date(iso).toLocaleDateString("en-US", { weekday: "long" })} at ${fmtTeeTime(iso, null).replace(/\s/, "\u00a0")}`;
+/** "Thursday at 9:14 AM" or "Thu at 9:14 AM", with the time kept on one line. */
+export function fmtTeeDay(iso: string, weekday: "long" | "short" = "long"): string {
+  return `${new Date(iso).toLocaleDateString("en-US", { weekday })} at ${fmtTeeTime(iso, null).replace(/\s/, "\u00a0")}`;
+}
+
+/** "Thu 9:12 AM", for a big number. */
+export function fmtTeeShort(iso: string): string {
+  return fmtTeeDay(iso, "short").replace(" at ", " ");
+}
+
+/** Your golfer's first tee time, for `<Board tee />`. */
+export function teesOff(iso: string): { text: string; fact: Fact } {
+  return { text: `Tees off ${fmtTeeDay(iso, "short")}`, fact: [fmtTeeShort(iso), "Tees off"] };
 }
 
 export function posLabel(e: LeaderboardEntry): string {
@@ -39,6 +50,25 @@ export function scoreLine(e: LeaderboardEntry): string | null {
   return e.finish_position === null ? score : `${e.is_tied ? posLabel(e) : formatOrdinal(e.finish_position)} at ${score}`;
 }
 
+/** "Missed the cut at +5", "Withdrew", or null while they're playing. */
+export function outLine(e: LeaderboardEntry): string | null {
+  if (!e.status || !(e.status in OUT)) return null;
+  const score = fmtStp(e.total_score_to_par);
+  return score ? `${OUT[e.status]} at ${score}` : OUT[e.status];
+}
+
+/** Place, score, today and thru, for big numbers. Empty before their first hole and once they're out. */
+export function scoreFacts(e: LeaderboardEntry, round: number): Fact[] {
+  const score = fmtStp(e.total_score_to_par);
+  if (!score || outLine(e)) return [];
+  const facts: Fact[] = [[score, "Score"]];
+  if (e.finish_position !== null) facts.unshift([posLabel(e), "Place"]);
+  const r = e.rounds.find((x) => x.round_number === round);
+  if (r?.thru) facts.push([fmtStp(r.score_to_par) || "—", "Today"], [r.thru === 18 ? "F" : `${r.thru}`, "Thru"]);
+  else if (r?.tee_time) facts.push([fmtTeeShort(r.tee_time), "Tees off"]);
+  return facts;
+}
+
 /** The latest round anyone has started. */
 export function currentRound(entries: LeaderboardEntry[]): number {
   return Math.max(1, ...entries.flatMap((e) => e.rounds.filter((r) => (r.thru ?? 0) > 0).map((r) => r.round_number)));
@@ -50,53 +80,4 @@ export function todayLine(e: LeaderboardEntry, round: number): string | null {
   if (!r || (e.status && e.status in OUT)) return null;
   if (!r.thru) return r.tee_time ? `Round ${round}, tees off ${fmtTeeDay(r.tee_time)}` : null;
   return `Round ${round}, ${r.score_to_par === 0 ? "even" : fmtStp(r.score_to_par)} ${r.thru === 18 ? "today" : `through ${r.thru}`}`;
-}
-
-/** Both halves of a team share one line on the leaderboard. Keeps the first. */
-export function onePerTeam(entries: LeaderboardEntry[]): LeaderboardEntry[] {
-  const seen = new Set<string>();
-  return entries.filter((e) => {
-    if (seen.has(e.golfer_id)) return false;
-    if (e.partner_golfer_id) seen.add(e.partner_golfer_id);
-    return true;
-  });
-}
-
-export function entryName(e: LeaderboardEntry): string {
-  return e.partner_name ? `${e.golfer_name} and ${e.partner_name}` : e.golfer_name;
-}
-
-/** First place, then everyone else still playing, best first. Null until someone has a score. */
-export function leaders(entries: LeaderboardEntry[]): [LeaderboardEntry, ...LeaderboardEntry[]] | null {
-  const [first, ...rest] = onePerTeam(entries)
-    .filter((e) => e.total_score_to_par !== null && !(e.status && e.status in OUT))
-    .sort((a, b) => a.total_score_to_par! - b.total_score_to_par! || (a.finish_position ?? 999) - (b.finish_position ?? 999));
-  return first ? [first, ...rest] : null;
-}
-
-const shots = (n: number) => `${n} shot${n === 1 ? "" : "s"}`;
-
-/** "Wyndham Clark leads at -6", "Wyndham Clark and Sam Stevens lead at -6", "3 golfers tied for the lead at -6". */
-export function leadLine(entries: LeaderboardEntry[]): string | null {
-  const order = leaders(entries);
-  if (!order) return null;
-  const [first, second] = order;
-  const at = `at ${fmtStp(first.total_score_to_par)}`;
-  const tied = order.filter((e) => e.total_score_to_par === first.total_score_to_par).length;
-  if (tied === 1) return `${entryName(first)} ${first.partner_name ? "lead" : "leads"} ${at}`;
-  if (tied === 2 && !first.partner_name) return `${entryName(first)} and ${entryName(second)} lead ${at}`;
-  return `${tied} ${first.partner_name ? "teams" : "golfers"} tied for the lead ${at}`;
-}
-
-/** "4 shots behind Wyndham Clark", "4 shots behind the leaders", "2 shots ahead of Sam Stevens", "Tied for the lead". Null when out or not started. */
-export function gapLine(e: LeaderboardEntry, entries: LeaderboardEntry[]): string | null {
-  const order = leaders(entries);
-  if (!order || e.total_score_to_par === null || (e.status && e.status in OUT)) return null;
-  const [first, second, third] = order;
-  const behind = e.total_score_to_par - first.total_score_to_par!;
-  if (behind > 0) return `${shots(behind)} behind ${second.total_score_to_par === first.total_score_to_par ? "the leaders" : entryName(first)}`;
-  if (!second) return null;
-  const ahead = second.total_score_to_par! - e.total_score_to_par;
-  if (ahead === 0) return "Tied for the lead";
-  return `${shots(ahead)} ahead of ${third?.total_score_to_par === second.total_score_to_par ? "second place" : entryName(second)}`;
 }

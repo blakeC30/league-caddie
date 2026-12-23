@@ -5,7 +5,7 @@
 import { Fragment } from "react";
 import type { StandingsRow } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
-import { TABLE_HEAD } from "../styles";
+import { TABLE, TABLE_HEAD } from "../styles";
 import { formatOrdinal } from "../utils";
 import { StandingsTr } from "./leaderboard/StandingsTr";
 
@@ -28,13 +28,13 @@ export function StandingsTable({ leagueId, rows, shown }: Props) {
 
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-      <table className="w-full">
-        <thead className={`${TABLE_HEAD} text-sm`}>
+      <table className={TABLE}>
+        <thead className={TABLE_HEAD}>
           <tr>
-            <th className="w-14 pl-3 sm:pl-5 pr-2 py-3 text-left font-semibold">Rank</th>
-            <th className="pr-3 py-3 text-left font-semibold">Member</th>
-            <th className="hidden sm:table-cell px-3 py-3 text-right font-semibold">Behind leader</th>
-            <th className="pl-2 pr-3 sm:pr-5 py-3 text-right font-semibold">Points</th>
+            <th className="w-14 sm:w-18 text-left">Rank</th>
+            <th className="text-left">Member</th>
+            <th className="hidden sm:table-cell text-right">Behind leader</th>
+            <th className="text-right">Points</th>
           </tr>
         </thead>
         <tbody>
@@ -52,7 +52,7 @@ export function StandingsTable({ leagueId, rows, shown }: Props) {
           ))}
           {visible.length === 0 && (
             <tr>
-              <td colSpan={4} className="px-4 py-6 text-sm text-gray-600">
+              <td colSpan={4} className="px-3 sm:px-5 py-6 text-sm text-gray-600">
                 {rows.length > 0
                   ? "No members match your search."
                   : "No standings yet. Points are added when a tournament’s prize money is official."}

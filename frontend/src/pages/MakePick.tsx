@@ -2,48 +2,40 @@
  * MakePick — pick a golfer for the next scheduled tournament.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Board } from "../components/Board";
 import { LoadError } from "../components/LoadError";
-import { TournamentFacts } from "../components/TournamentFacts";
-import { fmtTeeDay } from "../components/leaderboard/scores";
+import { TitleStrip } from "../components/TitleStrip";
+import { teesOff } from "../components/leaderboard/scores";
 import { PickForm } from "../components/PickForm";
-import { GolferAvatar } from "../components/GolferAvatar";
 import { PlanRequired } from "../components/PlanRequired";
 import { PlayoffPreferenceEditor } from "../components/PlayoffPreferenceEditor";
 import type { GolferInField, LeagueTournamentOut } from "../api/endpoints";
 import { useLeague, useLeagueTournaments, useLeaguePurchase } from "../hooks/useLeague";
 import { useMyPicks, useSubmitPick, useTournamentField, useChangePick, useAllGolfers, useTournaments } from "../hooks/usePick";
 import { useMyPlayoffPod, useMyPreferences, usePlayoffMatch } from "../hooks/usePlayoff";
-import { formatPoints, theTournament } from "../utils";
+import { formatPoints, theTournament, tournamentTitle } from "../utils";
 import { MakePickSkeleton } from "../components/Skeleton";
-import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, FOCUS_ON_GREEN, PAGE_TITLE, STATUS, TEXT_LINK } from "../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, PAGE_TITLE, TEXT_LINK } from "../styles";
 
 const NOTE = "text-sm text-gray-900 bg-stone-100 rounded-lg px-4 py-3";
 
-/** Everything this page says when there is nothing to pick. `children` replaces the default button. */
-function Message({ tone, label, title, tournament, text, photo, leagueId, children }: {
-  tone: keyof typeof STATUS;
-  label?: string;
-  title: string;
+/** Everything this page says when there is nothing to pick. `children` goes under the board. */
+function Message({ tournament, leagueId, children, ...board }: {
   tournament: LeagueTournamentOut;
-  text: string;
-  photo?: ReactNode;
   leagueId: string;
   children?: ReactNode;
-}) {
+} & Omit<ComponentProps<typeof Board>, "name" | "status" | "details" | "as">) {
   return (
     <div className="max-w-2xl mx-auto space-y-5">
-      <Board tone={tone} photo={photo} tournament={<TournamentFacts tournament={tournament} />}>
-        {label && <p className="mb-1 font-semibold">{label}</p>}
-        <h1 className="text-2xl font-bold leading-tight">{title}</h1>
-        <p className="mt-2">{text}</p>
-      </Board>
-      <div className="flex flex-wrap gap-3">
-        {children}
-        <Link to={`/leagues/${leagueId}`} className={children ? BUTTON_SECONDARY : BUTTON}>Back to dashboard</Link>
-      </div>
+      <Board
+        {...tournamentTitle(tournament)}
+        as="h1"
+        {...board}
+      />
+      {children}
+      <Link to={`/leagues/${leagueId}`} className={board.action ? BUTTON_SECONDARY : BUTTON}>Back to dashboard</Link>
     </div>
   );
 }
@@ -197,53 +189,36 @@ export function MakePick() {
     );
   }
 
-  const name = theTournament(tournament.name);
   const message = { leagueId: leagueId!, tournament };
   const penalty = -(leagueQuery.data?.no_pick_penalty ?? 0); // stored negative
 
   if (confirmed) {
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="overflow-hidden rounded-xl bg-white shadow-lg">
-          <div className={`flex items-center gap-4 p-5 sm:px-6 ${STATUS.golfer.panel}`}>
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold">Pick saved for {name}</p>
-              <h1 className="mt-1 text-2xl sm:text-3xl font-bold leading-tight">{confirmed.name}</h1>
-            </div>
-            <GolferAvatar pgaTourId={confirmed.pga_tour_id} name={confirmed.name} className="size-24 sm:size-28" />
-          </div>
-          <div className="p-5 sm:p-6">
-            <p className="text-gray-700">
-              {confirmed.tee_time
-                ? `You can change it until ${confirmed.name} tees off, ${fmtTeeDay(confirmed.tee_time)}.`
-                : `You can change it until ${confirmed.name} tees off.`}{" "}
-              After that, you can’t pick them again this season.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Link to={`/leagues/${leagueId}/picks`} className={BUTTON}>See my picks</Link>
-              <Link to={`/leagues/${leagueId}`} className={BUTTON_SECONDARY}>Back to dashboard</Link>
-            </div>
-          </div>
-        </div>
-      </div>
+      <Message
+        {...message}
+        label="Pick saved"
+        golfers={[{ pgaTourId: confirmed.pga_tour_id, name: confirmed.name }]}
+        tee={confirmed.tee_time ? teesOff(confirmed.tee_time) : undefined}
+        action={{ to: `/leagues/${leagueId}/picks`, label: "See my picks" }}
+      >
+        <p className="text-gray-700">
+          You can change it until {confirmed.name} tees off. After that, you can’t pick them again this season.
+        </p>
+      </Message>
     );
   }
 
-  const bracketButton = (
-    <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={BUTTON}>See bracket</Link>
-  );
+  const bracketAction = { to: `/leagues/${leagueId}/standings?view=bracket`, label: "See bracket" };
 
   if (confirmedPlayoff) {
     return (
       <Message
         {...message}
-        tone="golfer"
         label={match}
         title="Rankings saved"
         text="You’ll get your golfers when the tournament starts. You can change your rankings until then."
-      >
-        {bracketButton}
-      </Message>
+        action={bracketAction}
+      />
     );
   }
 
@@ -252,7 +227,6 @@ export function MakePick() {
     return (
       <Message
         {...message}
-        tone="soon"
         title="Playoffs are next"
         text={`The bracket is set once the prize money from ${
           myPod.scoring_pending_tournament_name ? theTournament(myPod.scoring_pending_tournament_name) : "the last tournament"
@@ -270,7 +244,6 @@ export function MakePick() {
       return (
         <Message
           {...message}
-          tone="soon"
           label={match}
           title="You’re not in this round"
           text="There’s nothing for you to pick this week."
@@ -282,15 +255,13 @@ export function MakePick() {
       return (
         <Message
           {...message}
-          tone={myPod.has_submitted ? "golfer" : "missed"}
           label={match}
           title={myPod.has_submitted ? "Your rankings are locked" : "You didn’t rank any golfers"}
           text={myPod.has_submitted
             ? "The tournament has started. You can see your golfers in the bracket."
             : `The tournament has started, so rankings are closed.${penalty ? ` Each pick left empty costs ${formatPoints(penalty, false)}.` : ""}`}
-        >
-          {bracketButton}
-        </Message>
+          action={bracketAction}
+        />
       );
     }
 
@@ -298,14 +269,11 @@ export function MakePick() {
     if ((myPod.round_status === "drafting" || myPod.round_status === "pending") && podId && tournamentId) {
       return (
         <div className="max-w-2xl mx-auto space-y-6">
-          <h1 className={PAGE_TITLE}>Rank your golfers</h1>
-          <Board
-            tournament={
-              <TournamentFacts tournament={tournament} extra="Playoff">
-                {match && <p className="mt-3">{match}</p>}
-              </TournamentFacts>
-            }
-          />
+          <div>
+            <h1 className={PAGE_TITLE}>Rank your golfers</h1>
+            {match && <p className="mt-1 text-gray-600">{match}</p>}
+          </div>
+          <TitleStrip {...tournamentTitle(tournament)} className="rounded-xl sm:px-6" />
 
           <PlayoffPreferenceEditor
             leagueId={leagueId!}
@@ -334,7 +302,6 @@ export function MakePick() {
     return (
       <Message
         {...message}
-        tone="soon"
         title="Picks aren’t open yet"
         text={precedingTournament
           ? `They open once ${theTournament(precedingTournament.name)} finishes and its prize money is official.`
@@ -347,21 +314,17 @@ export function MakePick() {
   // 1. The user's golfer has teed off (is_locked = true), OR
   // 2. All R1 tee times have passed and the user has no pick (window permanently closed)
   const tournamentPath = `/leagues/${leagueId}/tournaments/${tournament.id}`;
-  const leaderboardButton = <Link to={tournamentPath} className={BUTTON}>See leaderboard</Link>;
+  const leaderboardAction = { to: tournamentPath, label: "Leaderboard" };
 
   if (existingPick?.is_locked) {
-    const { golfer } = existingPick;
     return (
       <Message
         {...message}
-        tone="golfer"
         label="Your pick is locked"
-        title={golfer.name}
-        photo={<GolferAvatar pgaTourId={golfer.pga_tour_id} name={golfer.name} className="size-28" />}
+        golfers={[{ pgaTourId: existingPick.golfer.pga_tour_id, name: existingPick.golfer.name }]}
         text="Teed off. No more changes this week."
-      >
-        {leaderboardButton}
-      </Message>
+        action={leaderboardAction}
+      />
     );
   }
 
@@ -369,13 +332,11 @@ export function MakePick() {
     return (
       <Message
         {...message}
-        tone="missed"
         label="Picks are closed"
         title="You missed this one"
         text={`Every golfer has teed off. ${penalty ? `No pick costs you ${formatPoints(penalty, false)} once the prize money is official.` : "No points this week."}`}
-      >
-        {leaderboardButton}
-      </Message>
+        action={leaderboardAction}
+      />
     );
   }
 
@@ -396,7 +357,6 @@ export function MakePick() {
     return (
       <Message
         {...message}
-        tone="soon"
         title="Tee times aren’t in yet"
         text="You can pick once they arrive. Check back soon."
       />
@@ -407,17 +367,7 @@ export function MakePick() {
     <div className="max-w-2xl mx-auto space-y-6">
       <h1 className={PAGE_TITLE}>{existingPick ? "Change your pick" : "Make your pick"}</h1>
 
-      <Board
-        tournament={
-          <TournamentFacts tournament={tournament}>
-            {hasTeetimes && (
-              <Link to={tournamentPath} className={`self-start mt-2 inline-flex items-center min-h-11 font-medium underline underline-offset-4 rounded-lg ${FOCUS_ON_GREEN}`}>
-                See tee times
-              </Link>
-            )}
-          </TournamentFacts>
-        }
-      />
+      <TitleStrip {...tournamentTitle(tournament)} className="rounded-xl sm:px-6" />
 
       <div className="space-y-3">
         {existingPick && (
@@ -428,6 +378,7 @@ export function MakePick() {
         <p className="text-sm text-gray-600">
           You can use each golfer once a season. You can change your pick until they tee off.
         </p>
+        {hasTeetimes && <Link to={tournamentPath} className={`${TEXT_LINK} -my-2`}>See tee times</Link>}
         {tournament.is_team_event && (
           <p className="text-sm text-gray-600">
             This is a two-person team event. Pick one golfer and you score the team’s full prize money. You can still pick

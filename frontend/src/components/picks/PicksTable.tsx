@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { SortButton, type SortDir } from "../SortButton";
 import { GolferAvatar } from "../GolferAvatar";
 import { CARD, FOCUS } from "../../styles";
-import { fmtTournamentName, formatDate, formatPoints, pickFinish, tournamentNote } from "../../utils";
+import { fmtTournamentName, formatDates, formatPoints, pickFinish, tournamentNote } from "../../utils";
 import type { LeagueTournamentOut, Pick, League, MyPlayoffPodOut, PlayoffTournamentPickOut } from "../../api/endpoints";
 
 type StatusFilter = "default" | "upcoming" | "all";
@@ -244,7 +244,7 @@ export function PicksTable({
                 {row.golfers.length === 0 && <p className="font-semibold text-gray-900">{row.title}</p>}
                 <p className="text-sm text-gray-700">{fmtTournamentName(tournament.name)}</p>
                 <p className="flex flex-wrap gap-x-3 text-sm text-gray-600 tabular-nums">
-                  <span>{formatDate(tournament.start_date)}–{formatDate(tournament.end_date)}</span>
+                  <span>{formatDates(tournament.start_date, tournament.end_date)}</span>
                   {note && <span className="font-semibold text-gray-900">{note}</span>}
                 </p>
               </div>

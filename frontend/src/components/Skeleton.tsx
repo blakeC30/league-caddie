@@ -5,8 +5,7 @@
  * layout. Only SkeletonBlock pulses, and not when the user prefers reduced motion.
  */
 
-import { TABLE_HEAD } from "../styles";
-import { Board } from "./Board";
+import { TABLE, TABLE_HEAD } from "../styles";
 
 /** Generic pulsing block — pass width/height via className. */
 export function SkeletonBlock({ className = "" }: { className?: string }) {
@@ -17,11 +16,11 @@ export function SkeletonBlock({ className = "" }: { className?: string }) {
 function SkeletonTable({ cols, rows, row }: { cols: string[]; rows: number; row: string }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
-      <table className="min-w-full text-sm">
+      <table className={TABLE}>
         <thead className={TABLE_HEAD}>
-          <tr className="h-12">
+          <tr>
             {cols.map((w, i) => (
-              <th key={i} className="px-4"><SkeletonBlock className={`h-3 ${w} !bg-white/20`} /></th>
+              <th key={i}><SkeletonBlock className={`h-3 ${w} !bg-white/20`} /></th>
             ))}
           </tr>
         </thead>
@@ -29,7 +28,7 @@ function SkeletonTable({ cols, rows, row }: { cols: string[]; rows: number; row:
           {Array.from({ length: rows }, (_, i) => (
             <tr key={i} className={`${row} ${i % 2 !== 0 ? "bg-gray-50" : "bg-white"}`}>
               {cols.map((w, j) => (
-                <td key={j} className="px-4"><SkeletonBlock className={`h-4 ${w}`} /></td>
+                <td key={j}><SkeletonBlock className={`h-4 ${w}`} /></td>
               ))}
             </tr>
           ))}
@@ -39,36 +38,36 @@ function SkeletonTable({ cols, rows, row }: { cols: string[]; rows: number; row:
   );
 }
 
-/** Green tournament or season board: a line of detail, a large line, a line of detail. */
-function BoardTop({ className = "" }: { className?: string }) {
+/** `<TitleStrip />` */
+function SkeletonBanner({ className = "rounded-xl sm:px-6" }: { className?: string }) {
   return (
-    <div className={`flex flex-col justify-center gap-4 bg-green-800 p-5 ${className}`}>
-      <SkeletonBlock className="h-4 w-24 !bg-white/20" />
-      <SkeletonBlock className="h-8 sm:h-12 w-48 !bg-white/20" />
-      <SkeletonBlock className="h-4 w-40 !bg-white/20" />
+    <div className={`flex flex-col justify-center gap-3 h-[90px] sm:h-[101px] bg-green-800 px-5 ${className}`}>
+      <SkeletonBlock className="h-6 w-48 !bg-white/20" />
+      <SkeletonBlock className="h-4 w-56 !bg-white/20" />
     </div>
   );
 }
 
-/** The dashboard and tournament board: two halves, stacked on phones. */
+/** `<Board />` with a golfer. */
 function SkeletonBoard() {
   return (
-    <Board
-      tone="soon"
-      tournament={
-        <div className="space-y-3">
-          <SkeletonBlock className="h-8 w-48 !bg-white/20" />
-          <SkeletonBlock className="h-4 w-40 !bg-white/20" />
-          <SkeletonBlock className="h-4 w-20 !bg-white/20" />
+    <div className="overflow-hidden rounded-xl">
+      <SkeletonBanner className="sm:px-8" />
+      <div className="border-x border-gray-200 bg-white px-5 sm:px-8 py-5 lg:flex lg:justify-between lg:py-6">
+        <div className="flex items-center gap-4.5 sm:gap-7">
+          <div className="size-28 sm:size-34 shrink-0 rounded-full bg-gray-200" />
+          <div className="space-y-3">
+            <SkeletonBlock className="h-4 w-20" />
+            <SkeletonBlock className="h-8 w-32 sm:w-56" />
+          </div>
         </div>
-      }
-    >
-      <div className="space-y-3">
-        <SkeletonBlock className="h-3 w-20 !bg-white/20" />
-        <SkeletonBlock className="h-10 w-40 !bg-white/20" />
-        <SkeletonBlock className="h-3 w-32 !bg-white/20" />
+        <div className="mt-5 flex items-center gap-12 border-t border-gray-200 pt-4 lg:mt-0 lg:border-0 lg:pt-0">
+          <SkeletonBlock className="h-13 w-16" />
+          <SkeletonBlock className="h-13 w-16" />
+        </div>
       </div>
-    </Board>
+      <div className="h-20 sm:h-18 bg-green-700" />
+    </div>
   );
 }
 
@@ -130,22 +129,19 @@ export function PageSkeleton() {
 export function RosterSkeleton() {
   return (
     <div className="space-y-6">
-      <div>
-        <div className="h-11 py-3.5"><SkeletonBlock className="h-4 w-24" /></div>
-        <SkeletonBlock className="h-7 sm:h-9 w-32" />
-      </div>
+      <SkeletonBlock className="h-7 sm:h-9 w-32" />
       <SkeletonBlock className="h-11 w-full sm:w-72" />
       <SkeletonTable cols={["w-28", "w-20", "w-20"]} row="h-25 sm:h-13" rows={8} />
     </div>
   );
 }
 
-/** Skeleton for MakePick: header + tournament board + golfer list. */
+/** Skeleton for MakePick: header + tournament banner + golfer list. */
 export function MakePickSkeleton() {
   return (
     <div className="space-y-6">
       <SkeletonBlock className="h-7 sm:h-9 w-48" />
-      <BoardTop className="rounded-xl" />
+      <SkeletonBanner />
       <SkeletonBlock className="h-11 w-full" />
       <div className="space-y-2">
         {Array.from({ length: 8 }, (_, i) => (
@@ -190,9 +186,8 @@ export function PlayoffBracketSkeleton() {
 /** Skeleton for TournamentDetail: header + leaderboard table. */
 export function TournamentDetailSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="h-11 py-3.5"><SkeletonBlock className="h-4 w-24" /></div>
-      <SkeletonBoard />
+    <div className="space-y-4">
+      <SkeletonBanner />
       <SkeletonBlock className="h-11 w-full mb-13" />
       <SkeletonTable cols={["w-6", "w-24", "w-10", "w-8", "w-8", "w-8", "w-8", "w-14"]} row="h-14" rows={12} />
     </div>
@@ -233,7 +228,11 @@ export function MyPicksSkeleton() {
       <SkeletonBlock className="h-11 w-full sm:w-64" />
 
       <div className="rounded-xl overflow-hidden">
-        <BoardTop className="sm:p-8" />
+        <div className="flex flex-col justify-center gap-4 bg-green-800 p-5 sm:p-8">
+          <SkeletonBlock className="h-4 w-24 !bg-white/20" />
+          <SkeletonBlock className="h-8 sm:h-12 w-48 !bg-white/20" />
+          <SkeletonBlock className="h-4 w-40 !bg-white/20" />
+        </div>
         <div className="rounded-b-xl border border-t-0 border-gray-200 bg-white px-5 sm:px-8 pt-72 sm:pt-81 pb-5 sm:pb-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
           {Array.from({ length: 4 }, (_, i) => (
             <SkeletonBlock key={i} className="h-10 w-20" />

@@ -71,6 +71,25 @@ export function formatDate(dateStr: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** "Feb 5–8", or "Jun 30–Jul 3" across months. */
+export function formatDates(start: string, end: string): string {
+  return `${formatDate(start)}–${start.slice(0, 7) === end.slice(0, 7) ? Number(end.slice(8, 10)) : formatDate(end)}`;
+}
+
+/** What `<TitleStrip />` says about a tournament. */
+export function tournamentTitle(t: { name: string; status: string; start_date: string; end_date: string; purse_usd: number | null; effective_multiplier: number }) {
+  const purse = formatPurse(t.purse_usd);
+  return {
+    name: fmtTournamentName(t.name),
+    status: { in_progress: "Live", completed: "Final" }[t.status],
+    details: [
+      formatDates(t.start_date, t.end_date),
+      ...(purse ? [`${purse} purse`] : []),
+      ...(t.effective_multiplier > 1 ? [`${t.effective_multiplier}× points`] : []),
+    ],
+  };
+}
+
 /**
  * Formats an ISO datetime string as "March 16, 2025" (long month + day + year).
  */

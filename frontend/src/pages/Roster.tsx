@@ -5,17 +5,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { BackLink } from "../components/BackLink";
 import { ClearableInput } from "../components/ClearableInput";
 import { LoadError } from "../components/LoadError";
 import { PlanRequired } from "../components/PlanRequired";
 import { useRoster, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
 import { useAuthStore } from "../store/authStore";
 import { RosterSkeleton } from "../components/Skeleton";
-import { BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
-const TH = "px-4 py-3 text-left font-medium";
-const TD = "px-4 py-3.5";
+const TD = "py-3.5";
 
 const PAGE_SIZE = 25;
 
@@ -91,18 +89,15 @@ export function Roster() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <BackLink to={`/leagues/${leagueId}`} />
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <h1 className={PAGE_TITLE}>League Roster</h1>
-          {sorted.length > 0 && (
-            <p role="status" className="text-sm text-gray-600">
-              {filtered.length === sorted.length
-                ? `${sorted.length} ${sorted.length === 1 ? "member" : "members"}`
-                : `${filtered.length} of ${sorted.length} members`}
-            </p>
-          )}
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h1 className={PAGE_TITLE}>League Roster</h1>
+        {sorted.length > 0 && (
+          <p role="status" className="text-sm text-gray-600">
+            {filtered.length === sorted.length
+              ? `${sorted.length} ${sorted.length === 1 ? "member" : "members"}`
+              : `${filtered.length} of ${sorted.length} members`}
+          </p>
+        )}
       </div>
 
       {sorted.length > 0 && (
@@ -147,13 +142,13 @@ export function Roster() {
           </ul>
 
           <div className="max-sm:hidden bg-white border border-gray-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className={TABLE}>
               <thead className={TABLE_HEAD}>
                 <tr>
-                  <th className={TH}>Display name</th>
-                  <th className={TH}>Name</th>
-                  <th className={TH}>Joined</th>
-                  {showEmails && <th className={TH}>Email</th>}
+                  <th className="text-left">Display name</th>
+                  <th className="text-left">Name</th>
+                  <th className="text-left">Joined</th>
+                  {showEmails && <th className="text-left">Email</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">

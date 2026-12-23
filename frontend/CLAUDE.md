@@ -18,7 +18,7 @@ src/
 ├── api/
 │   ├── client.ts       # Axios instance — DO NOT import axios directly elsewhere
 │   └── endpoints.ts    # All typed API functions + TypeScript interfaces
-├── styles.ts           # Shared class strings: BUTTON, INPUT, CARD, TABLE_HEAD, FOCUS… Use these before writing your own
+├── styles.ts           # Shared class strings: BUTTON, INPUT, CARD, TABLE, TABLE_HEAD, FOCUS… Use these before writing your own
 ├── store/
 │   └── authStore.ts    # Zustand: { token, user, setAuth, setToken, clearAuth }
 ├── hooks/
@@ -34,10 +34,10 @@ src/
 │   ├── ResetPassword.tsx   # Set new password via reset token from URL (public)
 │   ├── Leagues.tsx         # Post-login landing: league cards, start or join a league
 │   ├── CreateLeague.tsx    # Start a league: name, plan, rules, schedule, then Stripe checkout
-│   ├── Dashboard.tsx       # Per-league home — current tournament, pick status, standings
+│   ├── Dashboard.tsx       # Per-league home — a board for this week or the finished season, then standings
 │   ├── MakePick.tsx        # Golfer selection form for upcoming tournament
 │   ├── Picks.tsx            # Season total board + list of picks
-│   ├── Standings.tsx        # Full standings table with tournament breakdown
+│   ├── Standings.tsx        # Full standings table with tournament breakdown; the line under the title is "After the <tournament>" or the playoff format
 │   ├── ManageLeague.tsx    # Manager panel — invite, settings, members, schedule, playoff config (auto-uses last N future tournaments as playoff rounds)
 │   ├── LeagueRules.tsx     # Read-only rules + league config view (all members) — shows league settings + game rules; playoffs section shown only when enabled
 │   ├── PlayoffBracket.tsx  # Bracket, champion board and match window (rankings are made in MakePick)
@@ -52,24 +52,23 @@ src/
 │   ├── NotFound.tsx        # Any unknown address
 │   └── PlatformAdmin.tsx   # Platform admin only — data sync trigger
 ├── components/
-│   ├── Layout.tsx              # Auth-guarded shell — top nav, mobile bottom tab bar, auth gate; leaves a league for /leagues only on a 403 or 404
+│   ├── Layout.tsx              # Auth-guarded shell — top bar (page links, a thin line, then the account icon and Sign out), mobile bottom tab bar, auth gate; leaves a league for /leagues only on a 403 or 404
 │   ├── AuthCard.tsx            # Green page frame for pages outside Layout (sign-in, join, billing, 404), plus AuthField and AuthError
 │   ├── LeagueCard.tsx          # League card on Leagues page (rank, points, tournament info)
 │   ├── PickForm.tsx            # Golfer selection (used by MakePick)
 │   ├── GolferCard.tsx          # Selectable golfer row inside PickForm
 │   ├── GolferAvatar.tsx        # Golfer photo in a circle, any size; falls back to initials
 │   ├── StandingsTable.tsx      # Standings table (used by Dashboard + Leaderboard)
-│   ├── TournamentFacts.tsx     # A tournament's status, dates and purse as text on a board
+│   ├── TitleStrip.tsx          # Green strip: name, Live or Final, dates, purse, points. Alone on the tournament and pick pages, on top of a Board
 │   ├── ClearableInput.tsx      # Search box with a clear button
 │   ├── CourseArt.tsx          # Landing page artwork (hole, prize money fairways) and all of its motion
 │   ├── FlagIcon.tsx            # Golf flag SVG icon used in nav and empty states
 │   ├── Skeleton.tsx            # Skeleton loading components for all major pages
 │   ├── SortButton.tsx          # Sortable column header button (`onGreen` in table headers)
-│   ├── Board.tsx               # Tournament half + status half; `tone` colors come from STATUS in styles.ts
+│   ├── Board.tsx               # Green strip, white middle, green strip with one button (dashboard, pick page messages)
 │   ├── Medal.tsx               # A rank in the standings; a small colored circle for the top three
 │   ├── Trophy.tsx              # Gold, silver or bronze trophy (`place`) in a white circle
 │   ├── LoadError.tsx           # "We couldn't load …" card with Try again; use it whenever a query has isError
-│   ├── BackLink.tsx            # Chevron link back to the dashboard (or another named page)
 │   ├── StatCard.tsx            # One number and its label, no box of its own
 │   ├── Spinner.tsx             # Fallback loading spinner (secondary pages)
 │   ├── ErrorBoundary.tsx       # React error boundary wrapper
@@ -84,7 +83,6 @@ src/
 │   │   └── MemberDropdown.tsx   # Member selector for viewing other members' picks
 │   ├── leaderboard/            # Leaderboard sub-components
 │   │   ├── StandingsTr.tsx      # Standings table row
-│   │   ├── GolferLines.tsx      # A golfer's live or final result lines on the tournament board
 │   │   ├── scores.ts            # Score, place and scorecard wording and colors
 │   │   ├── PickBarChart.tsx     # Pick distribution bar chart
 │   │   ├── TournamentPicksSection.tsx # Tournament picks breakdown
@@ -210,6 +208,7 @@ Always use these exact key shapes — mismatches cause stale data:
 - Tailwind's breakpoint is `sm` = **640px** — use `sm:` to introduce desktop-only styles, not to hide mobile styles
 - The app uses a **fixed bottom tab bar** (`sm:hidden fixed bottom-0`) for league navigation on mobile, replacing the desktop header nav links (`hidden sm:flex`). Add `pb-24 sm:pb-8` to page content inside a league to clear it
 - The footer is hidden on mobile inside leagues (`hidden sm:block`) to avoid overlap with the tab bar
+- **Tables**: `TABLE` on `<table>` and `TABLE_HEAD` on `<thead>`. They set the header (44px, 13px semibold, no wrapping) and the same side padding on header and body cells, at least 12px between labels. Give a `<th>` only its alignment (the same as its column) and width, and a `<td>` only `py-3.5`. A cell with `colSpan` needs `px-3 sm:px-5`. Don't remove the 1px shadows: they cover hairline gaps between cells on Android phones and zoomed pages.
 - **Table columns**: hide low-priority columns on mobile with `hidden sm:table-cell` on both `<th>` and `<td>`
 - **Dropdowns and popovers**: use `w-full sm:w-auto` so they don't overflow the viewport on small screens
 - **Points / numeric values**: abbreviate with M/K notation to prevent overflow in tight grid cells
@@ -223,7 +222,9 @@ Always use these exact key shapes — mismatches cause stale data:
 - **Hierarchy comes from size and weight**: page title `PAGE_TITLE`, section title `SECTION_TITLE`, supporting text `text-sm text-gray-600`. No eyebrow labels, no `uppercase`, no `tracking-[…]`. Title case only for a page's name wherever it is a title, link or browser tab (My Leagues, Playoff Bracket, League Rules, League Roster, Manage League). Sentence case for everything else: actions, questions, section headings, buttons, labels and sentences. A member's own number (rank, points, total) is the largest text on its card: at least `text-3xl` on cards, `text-[40px] sm:text-6xl` for the season total.
 - **One title per page.** Don't repeat the league or page name above it.
 - **Flat color**: no gradients, glows, blobs or colored shadows. `shadow-lg` only on things that float (menus, modals, toasts).
-- **Boards**: the tournament, your pick, season total and champion are flat boards. `green-800` for a league or tournament, `green-700` for the member's status while the season is on (must pick, picked, missed, not open yet) and for a playoff champion, and `green-900` once the season is over. No status board is white. The season total is `green-800` with a white lower half for its chart and stats. The colors live in `STATUS` in `styles.ts`. A board holds a number, a status or a golfer; if it has none, make it smaller.
+- **Boards**: `Board` says what this week or season means for the member. `TitleStrip` on top. Middle white: photo or trophy, one large line, then facts as big numbers with small labels. Bottom strip `green-700` (`green-900` once the season is over) with one white button and no other text; leave out `action` when there is nothing to do. Never show a fact twice: purse and points are only in the strip. It sizes itself with container queries (`@xl:`, `@4xl:`), so it fits narrow pages too. `scoreFacts()` in `leaderboard/scores.ts` makes a golfer's numbers.
+- **Title strip**: `<TitleStrip {...tournamentTitle(t)} />` has the tournament's details only, nothing about the member. The dashboard covers their pick. Details wrap on small phones and must never be cut off, so keep them to three where you can.
+- **Solid panels**: the season total card (`green-800`), league cards and the playoff champion (`STATUS` in `styles.ts`) stay solid green.
 - **Stay in the scheme**: greens, white and neutral gray on app pages, with red only as text for a missed week, an error or a destructive action. Over-par scores are gray, not red. No yellow, amber, lime, blue, orange or pink, and no black or `green-950` backgrounds. The exceptions are the small rank medals, `Trophy` (gold, silver, bronze) and the light green of `ROW_MINE`, only for the member's own row and their golfers. Notices are a `stone-100` box with dark text.
 - **Golfer photos** (`GolferAvatar`) are always in a circle, centered, never a cut-out on an edge. A large one is only for the pick in that tournament, with the golfer's name in the text. Best pick is an ordinary stat with no photo or color.
 - **Course art** (`CourseArt`) belongs to the landing page only, not app pages or sign in. Don't replace it with another illustration.
@@ -249,6 +250,7 @@ Set in `src/index.css`: the `@font-face` rules, the `@theme` fonts and text size
 
 | Between | Space | Class |
 |---|---|---|
+| Top bar and the page | 20px, 32px from `sm` | `Layout`. Pages don't add their own top space |
 | Page title (with its line of detail) and the first block | 24px | `space-y-6` on the page |
 | Blocks and cards on a page | 24px | the same `space-y-6` |
 | A block and a section whose title sits outside a card | 32px | `pt-2` on that section |
@@ -256,10 +258,10 @@ Set in `src/index.css`: the `@font-face` rules, the `@theme` fonts and text size
 | Section title outside a card and its content | 12px | `space-y-3` |
 | Section title in a card and its content | 16px | `space-y-4` on the card |
 | Card padding | 20px, 24px from `sm` | `CARD` |
-| Board padding | 20px, 32px from `sm` | `Board` |
-| Lines in a board | 4px label to number, 8px to the text, 16–20px to a button | `mb-1`, `mt-2`, `mt-4`/`mt-5` |
+| Board padding | 20px, 32px at the sides once the board is 576px wide | `Board` |
+| Lines in a board | 4px title to text, 20px and a thin line to the numbers | `Board` |
 | A number and its label | 0–4px, always less than to the next number | `StatCard` |
-| Table and list rows, above and below | 14px | `py-3.5` (header cells `py-3`) |
+| Table and list rows, above and below | 14px | `py-3.5` (`TABLE` sets the header's 44px) |
 
 - The leaderboard and bracket have tighter rows (photos and a fixed height). `slotHeight` in `PlayoffBracket.tsx` depends on the row height, so change both together.
 - A text link beside a section title uses `SECTION_LINK`, so its 44px height doesn't push the title down.

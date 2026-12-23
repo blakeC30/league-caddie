@@ -15,7 +15,7 @@ import { Medal } from "../components/Medal";
 import { PlayoffBracketCard } from "../components/PlayoffBracketCard";
 import { PickBarChart } from "../components/leaderboard/PickBarChart";
 import { authApi, usersApi, type GolferPickGroup, type PlayoffPodOut } from "../api/endpoints";
-import { BUTTON as APP_BUTTON, BUTTON_DANGER, CARD, FOCUS_ON_GREEN, SECTION_TITLE, TABLE_HEAD } from "../styles";
+import { BUTTON as APP_BUTTON, BUTTON_DANGER, CARD, FOCUS_ON_GREEN, SECTION_TITLE, TABLE, TABLE_HEAD } from "../styles";
 import { formatPoints } from "../utils";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-900";
@@ -164,31 +164,30 @@ function Points({ value, prefix = "" }: { value: number; prefix?: string }) {
 
 /** The whole game in one table: friend, pick, what it won, season total. */
 function ExampleLeague() {
-  const cell = "px-1.5 first:pl-2 last:pr-2 sm:px-2 sm:first:pl-3 sm:last:pr-3";
   return (
     <div className="bg-gray-50 rounded-xl p-3 sm:p-5 text-gray-900">
       <p className="font-display text-2xl font-bold">{EXAMPLE.league}</p>
       <p className="mt-1 text-gray-600">Standings after {EXAMPLE.last.event}</p>
       <div className="mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className={`${TABLE_HEAD} whitespace-nowrap`}>
+        <table className={TABLE}>
+          <thead className={TABLE_HEAD}>
             <tr>
-              <th className={`${cell} py-2.5 text-left font-medium`}>Rank</th>
-              <th className={`${cell} py-2.5 text-left font-medium`}>Player and pick</th>
-              <th className={`${cell} py-2.5 text-right font-medium`}>This week</th>
-              <th className={`${cell} py-2.5 text-right font-medium`}>Total</th>
+              <th className="text-left">Rank</th>
+              <th className="text-left">Player and pick</th>
+              <th className="text-right">This week</th>
+              <th className="text-right">Total</th>
             </tr>
           </thead>
           <tbody>
             {STANDINGS.map(({ name, golfer, week, total }, i) => (
               <tr key={name} className="border-t border-gray-200 whitespace-nowrap">
-                <td className={`${cell} py-3`}><Medal rank={i + 1} /></td>
-                <td className={`${cell} py-3`}>
+                <td className="py-3"><Medal rank={i + 1} /></td>
+                <td className="py-3">
                   <p className="text-base font-semibold leading-tight">{name}</p>
                   <p className="mt-0.5 text-xs sm:text-[13px] text-gray-600"><span className="max-sm:hidden">picked </span>{golfer}</p>
                 </td>
-                <td className={`${cell} py-3 text-right tabular-nums font-bold text-green-700`}><Points value={week} prefix="+" /></td>
-                <td className={`${cell} py-3 text-right tabular-nums font-medium`}><Points value={total} /></td>
+                <td className="py-3 text-right tabular-nums font-bold text-green-700"><Points value={week} prefix="+" /></td>
+                <td className="py-3 text-right tabular-nums font-medium"><Points value={total} /></td>
               </tr>
             ))}
           </tbody>

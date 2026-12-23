@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FOCUS_INSET } from "../../styles";
 import { StatCard } from "../StatCard";
-import { formatDate, formatPoints } from "../../utils";
+import { formatDate, formatDates, formatPoints } from "../../utils";
 
 /** The white part under the green total. The border sits here so it doesn't outline the green. */
 const LOWER = "rounded-b-xl border border-t-0 border-gray-200 bg-white";
@@ -38,7 +38,7 @@ export interface SeasonTotalCardProps {
 const LABEL = 28;
 const PHONE_CHART = 288;
 
-const dates = (w: Week) => `${formatDate(w.startDate)}–${formatDate(w.endDate)}`;
+const dates = (w: Week) => formatDates(w.startDate, w.endDate);
 const result = (w: Week) => [formatPoints(w.points, false), w.finish].filter(Boolean).join(", ");
 /** The multiplier doesn't change a no-pick penalty. */
 const multiplier = (w: Week) => w.golfer !== null && w.multiplier;

@@ -15,7 +15,7 @@ import { useDropdownDirection } from "../../hooks/useDropdownDirection";
 import { SkeletonBlock } from "../Skeleton";
 import { StatCard } from "../StatCard";
 import { SortButton, type SortDir } from "../SortButton";
-import { CARD, FOCUS, INPUT, MENU, MENU_ITEM, ROW_MINE, SECTION_TITLE, TABLE_HEAD, TEXT_LINK } from "../../styles";
+import { CARD, FOCUS, INPUT, MENU, MENU_ITEM, ROW_MINE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../../styles";
 import { PickBarChart } from "./PickBarChart";
 import { PlayoffRoundBreakdown } from "./PlayoffRoundBreakdown";
 
@@ -444,10 +444,10 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                 </div>
                 )}
                 <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
+                <table className={TABLE}>
                   <thead className={TABLE_HEAD}>
                     <tr>
-                      <th className="px-2.5 sm:px-4 text-left">
+                      <th className="text-left">
                         <SortButton
                           label="Member"
                           onGreen
@@ -456,7 +456,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                           onClick={() => handleSort("member")}
                         />
                       </th>
-                      <th className="px-2.5 sm:px-4 text-left">
+                      <th className="text-left">
                         <SortButton
                           label="Golfer"
                           onGreen
@@ -465,9 +465,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                           onClick={() => handleSort("golfer")}
                         />
                       </th>
-                      <th className="px-2.5 sm:px-4 py-1 text-right">
+                      <th className="text-right">
                         <SortButton
-                          label={showMultiplier ? `Prize money, ${multiplier}× points` : "Prize money"}
+                          label={<span>Prize money{showMultiplier && <span className="max-sm:hidden">, {multiplier}× points</span>}</span>}
                           onGreen
                           active={sortField === "earnings"}
                           dir={sortDir}
@@ -480,7 +480,7 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                   <tbody>
                     {allRows.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-2.5 sm:px-4 py-6 text-gray-600">
+                        <td colSpan={3} className="px-3 sm:px-5 py-6 text-gray-600">
                           Nobody made a pick for this tournament.
                         </td>
                       </tr>
@@ -493,17 +493,17 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                             key={row.userId}
                             className={`border-t border-gray-200 ${isMe ? `${ROW_MINE} font-bold` : "bg-white font-medium"}`}
                           >
-                            <td className="px-2.5 sm:px-4 py-3.5 text-gray-900">
+                            <td className="py-3.5 text-gray-900">
                               {row.displayName}{isMe && <span className="sr-only"> (you)</span>}
                             </td>
-                            <td className="px-2.5 sm:px-4 py-3.5 text-gray-600">
+                            <td className="py-3.5 text-gray-600">
                               {isNoPick ? (
                                 <span className="text-red-700">No pick</span>
                               ) : (
                                 row.golferName
                               )}
                             </td>
-                            <td className="px-2.5 sm:px-4 py-3.5 text-right tabular-nums">
+                            <td className="py-3.5 text-right tabular-nums">
                               {renderEarningsCell(row)}
                             </td>
                           </tr>

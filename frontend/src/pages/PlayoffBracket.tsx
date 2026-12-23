@@ -678,7 +678,7 @@ export function PlayoffBracket({ hideHeader = false }: { hideHeader?: boolean })
       )}
 
       {finalMatch && (
-        <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-5 sm:gap-8 rounded-xl p-5 sm:p-8 ${totalRounds > 1 ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : ""} ${STATUS.golfer.panel}`}>
+        <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-5 sm:gap-8 rounded-xl p-5 sm:p-8 ${totalRounds > 1 ? "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : ""} ${STATUS.week}`}>
           <div>
             <h2 className="font-semibold">Playoff champion</h2>
             {/* Long names get a smaller size on phones so they don't break mid-word beside the trophy */}

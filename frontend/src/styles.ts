@@ -30,30 +30,29 @@ export const MENU_ITEM = `w-full min-h-11 px-4 py-2 flex items-center justify-be
 export const CARD = "bg-white border border-gray-200 rounded-xl p-5 sm:p-6";
 /**
  * The member's own row, or their golfer's, in any table or list. The left line is an inset shadow so nothing
- * shifts. Safari doesn't draw shadows on a <tr>, so the first cell has it too.
+ * shifts. Safari doesn't draw shadows on a <tr>, so the first cell has it too. The 1px shadows cover
+ * the same gap as in TABLE_HEAD.
  */
-export const ROW_MINE = "bg-green-50 shadow-[inset_2px_0_0_var(--color-green-600)] [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-green-600)]";
-/** On <thead>; cells are `px-4 py-3 text-left font-medium`. */
-export const TABLE_HEAD = "bg-green-800 text-white";
+export const ROW_MINE = "bg-green-50 shadow-[inset_2px_0_0_var(--color-green-600)] [&>td]:shadow-[-1px_0_0_var(--color-green-50),1px_0_0_var(--color-green-50)] [&>td:first-child]:shadow-[inset_2px_0_0_var(--color-green-600),1px_0_0_var(--color-green-50)]";
+/**
+ * On every data <table>. Sets the header's text and height, and the same side padding on header and body cells
+ * so labels line up with their column. Cells only add alignment and `py-`; a cell with colSpan sets its own padding.
+ */
+export const TABLE = "w-full text-sm [&>thead_th]:h-11 [&>thead_th]:text-xs [&>thead_th]:font-semibold [&>thead_th]:whitespace-nowrap [&>*>tr>*:not([colspan])]:px-1.5 sm:[&>*>tr>*:not([colspan])]:px-3 [&>*>tr>*:first-child:not([colspan])]:pl-3 sm:[&>*>tr>*:first-child:not([colspan])]:pl-5 [&>*>tr>*:last-child:not([colspan])]:pr-3 sm:[&>*>tr>*:last-child:not([colspan])]:pr-5";
+/**
+ * On <thead>. Browsers paint its green cell by cell, which leaves hairline gaps on screens with a fractional pixel
+ * ratio. Green on the cells too, with a 1px shadow on both sides, covers them.
+ */
+export const TABLE_HEAD = "bg-green-800 text-white [&_th]:bg-green-800 [&_th]:shadow-[-1px_0_0_var(--color-green-800),1px_0_0_var(--color-green-800)]";
 export const PAGE_TITLE = "font-display text-2xl sm:text-3xl font-bold text-gray-900";
 export const SECTION_TITLE = "font-display text-lg leading-tight font-bold text-gray-900";
 
-/** What a panel says about the member's golf: its background and text, and the main button to put on it. */
+/** Panel colors on a league card, the playoff champion board and the sign-in cards. */
 export const STATUS = {
-  /** Still has to pick. */
-  act: { panel: "bg-green-700 text-white", button: BUTTON_PICK },
-  /** Their golfer, picked or playing. Also the playoff champion board. */
-  golfer: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
-  /** Season over and they won, with a `<Trophy place={1} />`. */
-  won: { panel: "bg-green-900 text-white", button: BUTTON_ON_DARK },
-  /** Season over, any other place. Second and third get a `<Trophy />` too. */
-  over: { panel: "bg-green-900 text-white", button: BUTTON_ON_DARK },
-  /** No pick, so it shows the tournament's leader or winner. */
-  leader: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
-  /** Missed week. */
-  missed: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
-  /** Not open yet. */
-  soon: { panel: "bg-green-700 text-white", button: BUTTON_ON_DARK },
-  /** Closed items that are not a season result. Also the title of dead-end pages. */
-  rest: { panel: "bg-stone-200 text-gray-900", button: BUTTON },
+  /** This week, whatever it needs from the member. */
+  week: "bg-green-700 text-white",
+  /** The season is over. */
+  over: "bg-green-900 text-white",
+  /** Dead-end pages. */
+  rest: "bg-stone-200 text-gray-900",
 };

@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { LeagueSummary, LeagueSummaryPlayoffPick } from "../api/endpoints";
-import { FOCUS_ON_GREEN, STATUS } from "../styles";
+import { BUTTON_PICK, FOCUS_ON_GREEN, STATUS } from "../styles";
 import { fmtTournamentName, formatDate, formatOrdinal, formatPoints, formatPurse, formatRank, theTournament, tournamentNote } from "../utils";
 import { GolferAvatar } from "./GolferAvatar";
 import { Trophy } from "./Trophy";
@@ -38,13 +38,13 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
   function strip(): Strip {
     if (!current) {
       if (summary.results_pending || (summary.has_playoffs && !champion)) {
-        return { status: "soon", title: "Results aren't final yet", line: "Your finish shows here once every tournament is scored." };
+        return { status: "week", title: "Results aren't final yet", line: "Your finish shows here once every tournament is scored." };
       }
-      if (rank === null) return { status: "soon", title: "No upcoming tournaments" };
+      if (rank === null) return { status: "week", title: "No upcoming tournaments" };
       const place = `${summary.is_tied ? "tied for " : ""}${formatOrdinal(rank)} of ${summary.member_count} in the regular season`;
       const placeLine = place.replace(/^t/, "T");
       if (summary.playoff_result === "champion") {
-        return { status: "won", title: "You won the playoffs!", line: placeLine, right: <Trophy place={1} /> };
+        return { status: "over", title: "You won the playoffs!", line: placeLine, right: <Trophy place={1} /> };
       }
       if (summary.playoff_result === "runner_up") {
         return { status: "over", title: "2nd in the playoffs", line: placeLine, right: <Trophy place={2} /> };
@@ -52,7 +52,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
       if (champion) return { status: "over", title: `${champion} won the playoffs`, line: `You finished ${place}` };
       const won = rank === 1 && !summary.is_tied;
       return {
-        status: won ? "won" : "over",
+        status: "over",
         title: won ? "You won!" : `You ${summary.is_tied ? "tied for" : "finished"} ${formatOrdinal(rank)}`,
         line: `Out of ${summary.member_count} ${summary.member_count === 1 ? "member" : "members"} this season`,
         right: (rank === 1 || rank === 2 || rank === 3) && <Trophy place={rank} />,
@@ -67,14 +67,14 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
     if (summary.playoff_scoring_pending) {
       const pending = summary.scoring_pending_tournament_name;
       return {
-        status: "soon",
+        status: "week",
         title: "Playoffs are next",
         line: `The bracket is set once the ${pending ? `prize money from ${theTournament(pending)}` : "season's prize money"} is official.`,
       };
     }
     if (summary.is_playoff_week && !summary.is_in_playoffs) {
       const round = summary.playoff_round_name?.replace(/(semi|quarter)final$/i, "$&s");
-      return { status: "soon", title: "You're not in this round", line: [round, name].filter(Boolean).join(", "), note };
+      return { status: "week", title: "You're not in this round", line: [round, name].filter(Boolean).join(", "), note };
     }
     if (summary.is_playoff_week) {
       const opponents = summary.playoff_opponents ?? [];
@@ -88,7 +88,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
         const names = playoffPicks.map(lastNames);
         return {
           ...match,
-          status: "golfer",
+          status: "week",
           title: names.length === 1
             ? [playoffPicks[0].golfer_name, playoffPicks[0].partner_name].filter(Boolean).join(" / ")
             : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`,
@@ -104,10 +104,10 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
       if (scheduled && summary.pick_window_open) {
         return {
           ...match,
-          status: "act",
+          status: "week",
           title: saved ? "Rankings saved" : "Rank your golfers",
           right: (
-            <Link to={pickUrl} aria-label={saved ? "Change rankings" : "Rank golfers"} className={`${STATUS.act.button} relative`}>
+            <Link to={pickUrl} aria-label={saved ? "Change rankings" : "Rank golfers"} className={`${BUTTON_PICK} relative`}>
               {saved ? "Change" : "Rank"}
             </Link>
           ),
@@ -115,12 +115,12 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
       }
       // Golfers are handed out shortly after the tournament starts, so saved rankings can wait for them.
       if (!scheduled) {
-        return { ...match, status: "missed", title: saved === false ? "You didn't rank any golfers" : saved ? "Rankings saved" : "Playoff week" };
+        return { ...match, status: "week", title: saved === false ? "You didn't rank any golfers" : saved ? "Rankings saved" : "Playoff week" };
       }
     }
     if (pick) {
       return {
-        status: "golfer",
+        status: "week",
         title: pick.golfer_name,
         line: scheduled ? `Your ${name} pick` : name,
         note,
@@ -130,12 +130,12 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
     }
     if (needsPick) {
       return {
-        status: "act",
+        status: "week",
         title: "Who's your pick?",
         line: purse ? `${name}, ${purse} purse` : name,
         note,
         right: (
-          <Link to={pickUrl} className={`${STATUS.act.button} relative`}>
+          <Link to={pickUrl} className={`${BUTTON_PICK} relative`}>
             Make pick
           </Link>
         ),
@@ -143,7 +143,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
     }
     if (scheduled) {
       return {
-        status: "soon",
+        status: "week",
         title: `${name} is next`,
         line: summary.preceding_tournament_name
           ? `Picks open after ${theTournament(summary.preceding_tournament_name)}`
@@ -152,7 +152,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
     }
     const penalty = summary.no_pick_penalty;
     return {
-      status: "missed",
+      status: "week",
       title: "You missed this one",
       line: penalty === 0 ? `${name}, no points this week` : name,
       note,
@@ -187,7 +187,7 @@ export function LeagueCard({ summary, needsPick }: { summary: LeagueSummary; nee
         )}
       </div>
 
-      <div className={`flex min-h-28 items-center gap-3 px-5 ${STATUS[status].panel}`}>
+      <div className={`flex min-h-28 items-center gap-3 px-5 ${STATUS[status]}`}>
         <div className="min-w-0 flex-1 py-4">
           <p className="break-words font-display text-lg font-bold leading-tight">{title}</p>
           {line && <p className="mt-1 break-words text-sm">{line}</p>}

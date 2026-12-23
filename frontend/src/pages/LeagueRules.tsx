@@ -11,7 +11,6 @@ import { isAxiosError } from "axios";
 import { useParams } from "react-router-dom";
 import { useLeague, useLeaguePurchase, useLeagueTournaments } from "../hooks/useLeague";
 import { usePlayoffConfig } from "../hooks/usePlayoff";
-import { BackLink } from "../components/BackLink";
 import { LoadError } from "../components/LoadError";
 import { PlanRequired } from "../components/PlanRequired";
 import { SkeletonBlock } from "../components/Skeleton";
@@ -64,7 +63,6 @@ export function LeagueRules() {
 
   const header = (
     <div>
-      <BackLink to={`/leagues/${leagueId}`} />
       <h1 className={PAGE_TITLE}>League Rules</h1>
       {league.data && <p className="mt-1 text-gray-600 break-words">{league.data.name}</p>}
     </div>

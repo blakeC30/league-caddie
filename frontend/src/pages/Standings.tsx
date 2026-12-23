@@ -48,6 +48,9 @@ export function Standings() {
     }
   }, [playoffActive, searchParams]);
   const last = standings?.rows[0]?.last_result;
+  const detail = pageView === "bracket"
+    ? !!bracket?.playoff_config.playoff_size && playoffFormat(bracket.playoff_config)
+    : last && `After ${theTournament(last.tournament_name)}`;
   const totalRows = standings?.rows.length ?? 0;
   const showToggle = totalRows > 5;
   const PAGE_SIZE = 25;
@@ -79,11 +82,7 @@ export function Standings() {
       <div className="flex items-start justify-between flex-wrap gap-4">
         <div className="space-y-1">
           <h1 className={PAGE_TITLE}>{pageView === "bracket" ? "Playoff Bracket" : "Standings"}</h1>
-          {standings && (
-            <p className="text-sm text-gray-600">
-              {standings.season_year} season{pageView === "bracket" && !!bracket?.playoff_config.playoff_size && `, ${playoffFormat(bracket.playoff_config)}`}{pageView === "standings" && last && `, after ${theTournament(last.tournament_name)}`}
-            </p>
-          )}
+          {detail && <p className="text-sm text-gray-600">{detail}</p>}
         </div>
 
         {/* Only shown when playoffs are configured */}
