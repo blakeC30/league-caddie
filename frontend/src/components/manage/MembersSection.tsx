@@ -13,6 +13,8 @@ export interface MembersSectionProps {
   isManager: boolean;
   currentUser: User | null;
   purchase: LeaguePurchaseStatus | null | undefined;
+  /** Removing someone then keeps their picks and results. */
+  seasonOver: boolean;
   onConfirm: (modal: ConfirmModalState) => void;
 }
 
@@ -25,6 +27,7 @@ export function MembersSection({
   isManager,
   currentUser,
   purchase,
+  seasonOver,
   onConfirm,
 }: MembersSectionProps) {
   const updateRole = useUpdateMemberRole(leagueId);
@@ -176,7 +179,9 @@ export function MembersSection({
                                 onClick={() =>
                                   onConfirm({
                                     title: `Remove ${m.user.display_name}?`,
-                                    message: `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
+                                    message: seasonOver
+                                      ? `${m.user.display_name} won't be in the next season. Their results so far are kept.`
+                                      : `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
                                     confirmLabel: "Remove",
                                     danger: true,
                                     onConfirm: () => removeMember.mutate(m.user_id),

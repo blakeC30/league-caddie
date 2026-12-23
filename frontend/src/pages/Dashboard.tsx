@@ -7,7 +7,7 @@
 
 import { useEffect, type ComponentProps } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useLeague, useLeagueTournaments, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
+import { useLeague, useLeagueLink, useLeagueTournaments, useIsManager, useLeaguePurchase, useSeason } from "../hooks/useLeague";
 import { formatOrdinal, formatPoints, formatRank, theTournament, tournamentTitle } from "../utils";
 import { useMyPicks, useStandings, useTournamentField, useTournamentLeaderboard, useTournaments, useTournamentSyncStatus } from "../hooks/usePick";
 import { useBracket, useMyPlayoffPicks, useMyPlayoffPod, usePlayoffMatch } from "../hooks/usePlayoff";
@@ -15,6 +15,7 @@ import { useAuthStore } from "../store/authStore";
 import { Board } from "../components/Board";
 import { LoadError } from "../components/LoadError";
 import { PlanRequired } from "../components/PlanRequired";
+import { RenewalCard } from "../components/RenewalCard";
 import { DashboardSkeleton, SkeletonStandingsTable } from "../components/Skeleton";
 import { StandingsTable } from "../components/StandingsTable";
 import { currentRound, fmtTeeDay, fmtTeeShort, outLine, scoreFacts, scoreLine, teesOff, todayLine } from "../components/leaderboard/scores";
@@ -31,6 +32,8 @@ function winnerLine(rows: StandingsRow[], season: string): string {
 
 export function Dashboard() {
   const { leagueId } = useParams<{ leagueId: string }>();
+  const season = useSeason();
+  const link = useLeagueLink(leagueId!);
   const leagueQuery = useLeague(leagueId!);
   const league = leagueQuery.data;
 
@@ -83,11 +86,11 @@ export function Dashboard() {
     return <DashboardSkeleton />;
   }
 
-  const pickPath = `/leagues/${leagueId}/pick`;
+  const pickPath = link("/pick");
   // Only show the playoff button after the bracket is seeded (regular season complete + earnings published).
   const playoffSeeded = !!bracket && bracket.rounds.length > 0;
 
-  const bracketAction = { to: `/leagues/${leagueId}/standings?view=bracket`, label: "See bracket" };
+  const bracketAction = { to: link("/standings?view=bracket"), label: "See bracket" };
 
   /** What the current tournament means for this member. */
   function weekCard(t: NonNullable<typeof active>) {
@@ -103,7 +106,7 @@ export function Dashboard() {
     const entries = leaderboard?.entries ?? [];
     const round = currentRound(entries);
     const firstTee = (field ?? []).flatMap((g) => g.tee_time ?? []).sort()[0];
-    const leaderboardAction = isLive ? { to: `/leagues/${leagueId}/tournaments/${t.id}`, label: "Leaderboard" } : undefined;
+    const leaderboardAction = isLive ? { to: link(`/tournaments/${t.id}`), label: "Leaderboard" } : undefined;
 
     const top = tournamentTitle(t);
 
@@ -251,8 +254,8 @@ export function Dashboard() {
     const iWonPlayoffs = champion !== undefined && champion.user_id === currentUserId;
     const iLostFinal = champion !== undefined && runnerUp?.user_id === currentUserId;
 
-    const season = tournaments.filter((t) => t.status === "completed" && !t.is_playoff_round);
-    const picked = season.filter((t) => myPicks.some((p) => p.tournament_id === t.id)).length;
+    const played = tournaments.filter((t) => t.status === "completed" && !t.is_playoff_round);
+    const picked = played.filter((t) => myPicks.some((p) => p.tournament_id === t.id)).length;
     const result = ((): Pick<ComponentProps<typeof Board>, "trophy" | "title" | "text"> => {
       if (champion) {
         const inFinal = champion.total_points !== null ? `${formatPoints(champion.total_points, false)} in the final` : "";
@@ -277,15 +280,15 @@ export function Dashboard() {
       <Board
         name={`${season_year} season`}
         status="Final"
-        details={[`${rows.length} ${rows.length === 1 ? "member" : "members"}`, `${season.length} ${season.length === 1 ? "tournament" : "tournaments"}`]}
+        details={[`${rows.length} ${rows.length === 1 ? "member" : "members"}`, `${played.length} ${played.length === 1 ? "tournament" : "tournaments"}`]}
         over
         {...result}
         facts={me && [
           [formatPoints(me.total_points), mine ? "Points" : "Your points"],
           [me.is_tied ? formatRank(me.rank, true) : formatOrdinal(me.rank), playoffSeeded ? (mine ? "Season place" : "Your place") : `of ${rows.length}`],
-          [`${picked} of ${season.length}`, "Picks made"],
+          [`${picked} of ${played.length}`, "Picks made"],
         ]}
-        action={playoffSeeded ? bracketAction : { to: `/leagues/${leagueId}/standings?view=standings&expand=1`, label: "Full standings" }}
+        action={playoffSeeded ? bracketAction : { to: link("/standings?view=standings&expand=1"), label: "Full standings" }}
       />
     );
   }
@@ -302,16 +305,18 @@ export function Dashboard() {
           {...tournamentTitle(pending)}
           title="Waiting for official prize money"
           text="The standings update once it’s in."
-          action={{ to: `/leagues/${leagueId}/tournaments/${pending.id}`, label: "Leaderboard" }}
+          action={{ to: link(`/tournaments/${pending.id}`), label: "Leaderboard" }}
         />
       ) : isSeasonOver ? seasonCard() : (
         <Board
           name="Schedule"
           title="No tournaments yet"
           text={isManager ? "Choose the tournaments your league plays." : "Your league manager hasn’t set up the schedule."}
-          action={isManager ? { to: `/leagues/${leagueId}/manage`, label: "Manage league" } : undefined}
+          action={isManager ? { to: link("/manage"), label: "Manage league" } : undefined}
         />
       )}
+
+      {!active && !season && <RenewalCard leagueId={leagueId!} />}
 
       <section className="space-y-3 pt-2">
         <div className="flex items-center justify-between gap-x-4 flex-wrap">
@@ -322,7 +327,7 @@ export function Dashboard() {
             )}
           </div>
           {playoffSeeded && !isSeasonOver && (
-            <Link to={`/leagues/${leagueId}/standings?view=bracket`} className={TEXT_LINK}>Playoff Bracket</Link>
+            <Link to={link("/standings?view=bracket")} className={TEXT_LINK}>Playoff Bracket</Link>
           )}
         </div>
         {standings ? (
@@ -330,7 +335,7 @@ export function Dashboard() {
             <StandingsTable leagueId={leagueId!} rows={standings.rows} />
             {standings.rows.length > 5 && !(isSeasonOver && !playoffSeeded) && (
               <p className="text-center">
-                <Link to={`/leagues/${leagueId}/standings?view=standings&expand=1`} className={TEXT_LINK}>
+                <Link to={link("/standings?view=standings&expand=1")} className={TEXT_LINK}>
                   View all {standings.rows.length} members
                 </Link>
               </p>
@@ -345,8 +350,8 @@ export function Dashboard() {
 
       {/* Quick links */}
       <div className="flex justify-center gap-2">
-        <Link to={`/leagues/${leagueId}/roster`} className={BUTTON_SECONDARY}>League Roster</Link>
-        <Link to={`/leagues/${leagueId}/rules`} className={BUTTON_SECONDARY}>League Rules</Link>
+        <Link to={link("/roster")} className={BUTTON_SECONDARY}>League Roster</Link>
+        {!season && <Link to={link("/rules")} className={BUTTON_SECONDARY}>League Rules</Link>}
       </div>
     </div>
   );

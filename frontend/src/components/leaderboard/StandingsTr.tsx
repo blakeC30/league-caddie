@@ -3,6 +3,7 @@
  */
 
 import { Link, useNavigate } from "react-router-dom";
+import { useLeagueLink } from "../../hooks/useLeague";
 import { FOCUS_INSET, ROW_MINE } from "../../styles";
 import { formatPoints } from "../../utils";
 import type { StandingsRow } from "../../api/endpoints";
@@ -19,7 +20,7 @@ export interface StandingsTrProps {
 
 export function StandingsTr({ row, leaderPoints, isMe, afterGap, leagueId }: StandingsTrProps) {
   const navigate = useNavigate();
-  const picksHref = `/leagues/${leagueId}/picks${isMe ? "" : `?member=${row.user_id}`}`;
+  const picksHref = useLeagueLink(leagueId)(isMe ? "/picks" : `/picks?member=${row.user_id}`);
   const last = row.last_result;
 
   return (

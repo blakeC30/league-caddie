@@ -23,7 +23,7 @@ src/
 │   └── authStore.ts    # Zustand: { token, user, setAuth, setToken, clearAuth }
 ├── hooks/
 │   ├── useAuth.ts      # Auth actions (login, register, logout, session bootstrap)
-│   ├── useLeague.ts    # League, membership, join and schedule hooks, plus useIsManager(leagueId): use it for every manager check
+│   ├── useLeague.ts    # League, membership, join, schedule and season hooks, plus useIsManager(leagueId): use it for every manager check
 │   ├── usePick.ts      # Tournaments, picks, standings hooks
 │   └── usePlayoff.ts   # Playoff config, bracket, draft, pod, preferences hooks, plus usePlayoffMatch ("Semifinal against Chris A.")
 ├── pages/
@@ -45,7 +45,7 @@ src/
 │   ├── JoinLeague.tsx      # Invite-link landing page (auth gate + confirm form)
 │   ├── Roster.tsx          # League member roster — striped table (scrolls sideways on phones): display name, first name, last name, role, join date, email (manager)
 │   ├── Settings.tsx        # User account settings — display name, first/last name, league membership
-│   ├── BillingSuccess.tsx  # Post-Stripe success page — standalone (no Layout), reads ?session_id & ?league_id
+│   ├── BillingSuccess.tsx  # Post-Stripe success page — standalone (no Layout), reads ?session_id & ?league_id, plus ?new=1 for a new league or ?season=YEAR for a next season
 │   ├── BillingCanceled.tsx # Post-Stripe cancel page — standalone (no Layout), reads ?league_id
 │   ├── PrivacyPolicy.tsx   # Public legal page — standalone (no Layout)
 │   ├── TermsOfService.tsx  # Public legal page — standalone (no Layout)
@@ -75,6 +75,8 @@ src/
 │   ├── Toaster.tsx             # Toast notification system
 │   ├── Modal.tsx              # Window over the page, built on <dialog> (focus, Escape and backdrop close handled)
 │   ├── PlayoffBracketCard.tsx  # One playoff match; the landing page is its only user
+│   ├── PlanPicker.tsx          # The four plans as radio buttons (new league, next season)
+│   ├── RenewalCard.tsx         # "Start the 2027 season" on Dashboard and Manage; empty until the season is over
 │   ├── PlanRequired.tsx       # Shown instead of a league page while the league has no paid plan. Finds the member's role itself. Every page whose data returns 402 needs it, including Roster and Rules
 │   ├── PlayoffPreferenceEditor.tsx # Reusable ranked preference list editor (supports team events)
 │   ├── picks/                  # Pick-related sub-components
@@ -131,30 +133,35 @@ src/
 /*                              → NotFound
 ```
 
+**Past seasons**: `?season=2026` on Dashboard, Picks, Standings, Roster and tournament pages shows that year, read-only. Layout adds a strip with the way back and hides Manage. The hooks read it with `useSeason()` and put it in their query key. Build links between those pages with `useLeagueLink(leagueId)("/picks")`, which keeps the season; a plain `/leagues/:id/…` link goes back to the current one. People who left a league can only open it with `?season=`, and get an empty `invite_code`.
+
 **Welcome page auth pattern**: `Welcome.tsx` reads `useAuthStore` directly (not `useAuth`) to avoid triggering session bootstrap on a public page. If a token is in memory, it redirects immediately to `/leagues`.
 
 ## React Query Cache Keys
 
-Always use these exact key shapes — mismatches cause stale data:
+Always use these exact key shapes — mismatches cause stale data. Keys marked † end with the season from `useSeason()` (undefined for the current one); invalidate them without it.
 
 | Key | Hook |
 |-----|------|
 | `["leagueSummaries"]` | `useLeagueSummaries()` — batch summary for Leagues page; invalidated alongside `myLeagues` |
 | `["myLeagues"]` | `useMyLeagues()` |
-| `["league", leagueId]` | `useLeague(leagueId)` |
+| `["league", leagueId]` † | `useLeague(leagueId)` |
 | `["leagueMembers", leagueId]` | `useLeagueMembers(leagueId)` |
-| `["roster", leagueId]` | `useRoster(leagueId)` |
-| `["leagueTournaments", leagueId]` | `useLeagueTournaments(leagueId)` |
+| `["roster", leagueId]` † | `useRoster(leagueId)` |
+| `["leagueTournaments", leagueId]` † | `useLeagueTournaments(leagueId)` |
 | `["pendingRequests", leagueId]` | `usePendingRequests(leagueId)` |
 | `["myRequests"]` | `useMyRequests()` |
-| `["myPicks", leagueId]` | `useMyPicks(leagueId)` |
-| `["allPicks", leagueId]` | `useAllPicks(leagueId)` |
-| `["standings", leagueId]` | `useStandings(leagueId)` |
-| `["tournaments", status\|"all"]` | `useTournaments(status?)` |
+| `["myPicks", leagueId]` † | `useMyPicks(leagueId)` |
+| `["allPicks", leagueId, userId\|"all"]` † | `useAllPicks(leagueId)` |
+| `["standings", leagueId]` † | `useStandings(leagueId)` |
+| `["tournaments", status\|"all", year]` | `useTournaments(status?, year?)` — scheduled and live: any year. All others: this year unless `year` is given (null waits). Use `league.season_year` for a league's schedule |
+| `["pastSeasons", leagueId]` | `usePastSeasons(leagueId)` |
+| `["pastLeagues"]` | `usePastLeagues()` — seasons played in leagues the user left |
+| `["renewal", leagueId]` | `useRenewal(leagueId)` — is the season over, can the next one start; invalidated when members change |
 | `["tournamentField", tournamentId]` | `useTournamentField(tournamentId)` |
 | `["joinPreview", inviteCode]` | `useJoinPreview(inviteCode)` |
-| `["playoffConfig", leagueId]` | `usePlayoffConfig(leagueId)` |
-| `["playoffBracket", leagueId]` | `useBracket(leagueId)` — auto-refetches every 60s while active |
+| `["playoffConfig", leagueId]` † | `usePlayoffConfig(leagueId)` |
+| `["playoffBracket", leagueId]` † | `useBracket(leagueId)` — auto-refetches every 60s while active |
 | `["playoffPod", leagueId, podId]` | `usePodDetail(leagueId, podId)` |
 | `["playoffDraftStatus", leagueId, podId]` | `usePodDraftStatus(leagueId, podId)` — polls every 30s while drafting |
 | `["playoffPreferences", leagueId, podId]` | `useMyPreferences(leagueId, podId)` |
@@ -169,7 +176,7 @@ Always use these exact key shapes — mismatches cause stale data:
 - **Never import axios directly** — always use `src/api/client.ts`
 - All API functions live in `src/api/endpoints.ts`, grouped by domain (`authApi`, `leaguesApi`, `picksApi`, `stripeApi`, etc.)
 - `stripeApi.getPricing()` → `GET /stripe/pricing` (public — no auth)
-- `stripeApi.createCheckoutSession(leagueId, tier, upgrade?)` → `POST /stripe/create-checkout-session` → `{url}` (manager auth); redirect to `url`
+- `stripeApi.createCheckoutSession(leagueId, tier, "upgrade" | "renew"?)` → `POST /stripe/create-checkout-session` → `{url}` (manager auth); redirect to `url`
 - `authApi.forgotPassword(email)` → `POST /auth/forgot-password` — always resolves 200; catch is for network errors only
 - `authApi.resetPassword(token, new_password)` → `POST /auth/reset-password` — returns `TokenResponse`; 400 = invalid/expired token
 - All functions return unwrapped data (not the Axios response object)

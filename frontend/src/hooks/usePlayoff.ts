@@ -16,13 +16,15 @@ import {
   playoffApi,
 } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
+import { useSeason } from "./useLeague";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
 export function usePlayoffConfig(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["playoffConfig", leagueId],
-    queryFn: () => playoffApi.getConfig(leagueId),
+    queryKey: ["playoffConfig", leagueId, season],
+    queryFn: () => playoffApi.getConfig(leagueId, season),
     enabled: !!leagueId,
     retry: false, // 404 = no config yet; don't retry
   });
@@ -47,9 +49,10 @@ export function useUpdatePlayoffConfig(leagueId: string) {
 // ── Bracket ──────────────────────────────────────────────────────────────────
 
 export function useBracket(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["playoffBracket", leagueId],
-    queryFn: () => playoffApi.getBracket(leagueId),
+    queryKey: ["playoffBracket", leagueId, season],
+    queryFn: () => playoffApi.getBracket(leagueId, season),
     enabled: !!leagueId,
     retry: false, // 404 = no bracket yet
     staleTime: 30_000,         // 30 sec — draft activity updates the bracket
@@ -185,10 +188,11 @@ export function useAdminCreatePlayoffPick(leagueId: string) {
 }
 
 export function useMyPlayoffPod(leagueId: string) {
+  const season = useSeason();
   return useQuery({
     queryKey: ["myPlayoffPod", leagueId],
     queryFn: () => playoffApi.getMyPod(leagueId),
-    enabled: !!leagueId,
+    enabled: !!leagueId && !season, // This week's match; a past season has none
     retry: false,
     staleTime: 30_000,
     refetchInterval: (q) => {
@@ -199,9 +203,10 @@ export function useMyPlayoffPod(leagueId: string) {
 }
 
 export function useMyPlayoffPicks(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["myPlayoffPicks", leagueId],
-    queryFn: () => playoffApi.getMyPicks(leagueId),
+    queryKey: ["myPlayoffPicks", leagueId, season],
+    queryFn: () => playoffApi.getMyPicks(leagueId, season),
     enabled: !!leagueId,
     retry: false,
     staleTime: 60_000,

@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { usersApi, type League } from "../api/endpoints";
 import { useAuth } from "../hooks/useAuth";
 import { useAuthStore } from "../store/authStore";
-import { useMyLeagues, useLeaveLeague, useIsManager } from "../hooks/useLeague";
+import { useMyLeagues, useLeaveLeague, useIsManager, useRenewal } from "../hooks/useLeague";
 import { SkeletonBlock } from "../components/Skeleton";
 import { formatDateLong as formatDate } from "../utils";
 import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, SECTION_LINK, TEXT_LINK } from "../styles";
@@ -62,6 +62,7 @@ function LeagueRow({
 
   const { mutate: leaveLeague, isPending, error, reset } = useLeaveLeague();
   const [confirming, setConfirming] = useState(false);
+  const { data: renewal } = useRenewal(league.id, confirming);
 
   // Collapse confirmation when the parent exits edit mode.
   useEffect(() => {
@@ -76,7 +77,10 @@ function LeagueRow({
       <li className="py-4 space-y-3">
         {error && <p role="alert" className="text-sm text-red-700">You couldn't be removed from this league. Try again.</p>}
         <p className="text-sm text-gray-900">
-          Leave <span className="font-semibold">{league.name}</span>? Your picks this season are deleted, and this can't be undone.
+          Leave <span className="font-semibold">{league.name}</span>?{" "}
+          {renewal?.season_over
+            ? "You can still look back at the seasons you finished."
+            : "Your picks this season are deleted, and this can't be undone."}
         </p>
         <div className="flex items-center gap-3">
           <button

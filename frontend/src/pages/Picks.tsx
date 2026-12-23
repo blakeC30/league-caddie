@@ -5,7 +5,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMyPicks, useAllPicks, useStandings, useTournaments, useTournamentField } from "../hooks/usePick";
-import { useLeague, useLeagueTournaments, useLeagueMembers, useLeaguePurchase } from "../hooks/useLeague";
+import { useLeague, useLeagueTournaments, useLeaguePurchase, useRoster, useSeason } from "../hooks/useLeague";
 import { useAuthStore } from "../store/authStore";
 import { useMyPlayoffPicks, useBracket, useMyPlayoffPod } from "../hooks/usePlayoff";
 import { PlanRequired } from "../components/PlanRequired";
@@ -36,6 +36,7 @@ export function Picks() {
   const { leagueId } = useParams<{ leagueId: string }>();
   const [searchParams] = useSearchParams();
   const currentUser = useAuthStore((s) => s.user);
+  const season = useSeason();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(
     () => searchParams.get("member")
   );
@@ -44,7 +45,7 @@ export function Picks() {
     document.title = "Picks — League Caddie";
   }, []);
 
-  const { data: members } = useLeagueMembers(leagueId!);
+  const { data: members = [] } = useRoster(leagueId!);
   const tournamentsQuery = useLeagueTournaments(leagueId!);
   const leagueQuery = useLeague(leagueId!);
   const myPicksQuery = useMyPicks(leagueId!);
@@ -56,11 +57,12 @@ export function Picks() {
   const { data: myPod } = useMyPlayoffPod(leagueId!);
   const { data: bracket } = useBracket(leagueId!);
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
-  const approvedMembers = members?.filter((m) => m.status === "approved") ?? [];
 
   // Default to the current user; allow switching via dropdown.
-  const viewingUserId = selectedUserId ?? currentUser?.id ?? null;
-  const isViewingSelf = !selectedUserId || selectedUserId === currentUser?.id;
+  // Someone who joined later has no picks in a past season, so it opens on the winner.
+  const playedIt = !season || members.some((m) => m.user_id === currentUser?.id);
+  const viewingUserId = selectedUserId ?? (playedIt ? currentUser?.id : standings?.rows[0]?.user_id) ?? null;
+  const isViewingSelf = viewingUserId === (currentUser?.id ?? null);
 
   // When viewing another member, fetch only their picks server-side.
   // Skipped entirely when viewing self (myPicksData is used instead).
@@ -205,9 +207,9 @@ export function Picks() {
       </div>
 
       {/* Member selector */}
-      {approvedMembers.length > 1 && (
+      {members.length > 1 && (
         <MemberDropdown
-          approvedMembers={approvedMembers}
+          members={members}
           viewingUserId={viewingUserId}
           onSelectUser={setSelectedUserId}
         />

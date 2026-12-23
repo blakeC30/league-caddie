@@ -16,6 +16,7 @@ import {
   useLeagueTournaments,
   usePendingRequests,
   usePurchaseEvents,
+  useRenewal,
   useStripePricing,
 } from "../hooks/useLeague";
 import { useTournaments, useTournamentField } from "../hooks/usePick";
@@ -28,6 +29,7 @@ import { REQUIRED_ROUNDS } from "../components/manage/constants";
 import { type ConfirmModalState } from "../components/manage/shared";
 import { LoadError } from "../components/LoadError";
 import { Modal } from "../components/Modal";
+import { RenewalCard } from "../components/RenewalCard";
 import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, PAGE_TITLE, TEXT_LINK } from "../styles";
 import {
   InviteLinkSection,
@@ -63,7 +65,7 @@ export function ManageLeague() {
   // Tournament schedule data
   // ---------------------------------------------------------------------------
 
-  const { data: allTournaments, isError: tournamentsFailed, refetch: refetchTournaments } = useTournaments();
+  const { data: allTournaments, isError: tournamentsFailed, refetch: refetchTournaments } = useTournaments(undefined, league?.season_year ?? null);
   const { data: leagueTournaments, isLoading: scheduleLoading, isError: scheduleFailed, refetch: refetchSchedule } = useLeagueTournaments(leagueId!);
 
   const hasInProgressTournament = (leagueTournaments ?? []).some(
@@ -175,6 +177,8 @@ export function ManageLeague() {
   // Auth guard
   // ---------------------------------------------------------------------------
   const isManager = useIsManager(leagueId!);
+  const { data: renewal } = useRenewal(leagueId!);
+  const seasonOver = !!renewal?.season_over;
   // Without a plan the member list is refused. The manager still has to reach the plan to buy one.
   const locked = !members && statusOf(membersError) === 402;
 
@@ -203,11 +207,13 @@ export function ManageLeague() {
       pricingTiers={pricingTiers}
       pricingFailed={pricingFailed}
       purchaseEvents={purchaseEvents}
+      seasonOver={seasonOver}
       onConfirm={setConfirmModal}
     />
   );
   const someoneWaiting = !!pendingRequests?.length;
-  const needsPlan = purchase !== undefined && !purchase?.paid_at;
+  // Once the season is over there is no schedule, playoff or pick to manage until the next one starts.
+  const needsPlan = !seasonOver && purchase !== undefined && !purchase?.paid_at;
 
   return (
     <div className="space-y-6">
@@ -234,16 +240,17 @@ export function ManageLeague() {
         <p className="text-sm text-gray-600 break-words">{league?.name}</p>
         {isManager && !locked && (
           <nav aria-label="Sections on this page" className="flex flex-wrap justify-between gap-x-2 sm:justify-start sm:gap-x-5">
-            {["Members", "Schedule", "Playoffs", "Settings", "Email"].map((name) => (
+            {(seasonOver ? ["Members", "Settings", "Email"] : ["Members", "Schedule", "Playoffs", "Settings", "Email"]).map((name) => (
               <a key={name} href={`#${name.toLowerCase()}`} className={TEXT_LINK}>{name}</a>
             ))}
           </nav>
         )}
       </div>
 
+      <RenewalCard leagueId={leagueId!} />
       {isManager && needsPlan && leaguePlan}
       {isManager && someoneWaiting && joinRequests}
-      {isManager && league && <InviteLinkSection league={league} />}
+      {isManager && league && !seasonOver && <InviteLinkSection league={league} />}
       {isManager && !someoneWaiting && joinRequests}
 
       {!locked && (
@@ -258,13 +265,14 @@ export function ManageLeague() {
               isManager={!!isManager}
               currentUser={currentUser}
               purchase={purchase}
+              seasonOver={seasonOver}
               onConfirm={setConfirmModal}
             />
           )}
         </div>
       )}
 
-      {isManager && !locked && (
+      {isManager && !locked && !seasonOver && (
         <>
           <div id="schedule" className="scroll-mt-4">
             {(tournamentsFailed && !allTournaments) || (scheduleFailed && !leagueTournaments) ? (
@@ -322,19 +330,21 @@ export function ManageLeague() {
 
       {isManager && !locked && (
         <>
-          <RevisePickSection
-            leagueId={leagueId!}
-            members={members}
-            leagueTournaments={leagueTournaments}
-            playoffConfig={playoffConfig}
-          />
+          {!seasonOver && (
+            <RevisePickSection
+              leagueId={leagueId!}
+              members={members}
+              leagueTournaments={leagueTournaments}
+              playoffConfig={playoffConfig}
+            />
+          )}
           <div id="email" className="scroll-mt-4">
             <SendEmailSection leagueId={leagueId!} members={members} />
           </div>
         </>
       )}
 
-      {isManager && !needsPlan && leaguePlan}
+      {isManager && purchase?.paid_at && leaguePlan}
       {isManager && <DangerZoneSection league={league} leagueId={leagueId!} />}
     </div>
   );

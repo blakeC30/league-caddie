@@ -31,9 +31,12 @@ from app.database import get_db
 from app.dependencies import (
     get_active_season,
     get_current_user,
+    get_viewed_season,
     require_active_purchase,
     require_league_manager,
     require_league_member,
+    require_open_season,
+    require_season_viewer,
 )
 from app.limiter import limiter
 from app.models import (
@@ -87,6 +90,7 @@ from app.services.playoff import (
     seed_playoff,
     submit_preferences,
 )
+from app.services.seasons import in_season
 
 log = logging.getLogger(__name__)
 
@@ -285,9 +289,7 @@ def _build_bracket_round_out(
 # ---------------------------------------------------------------------------
 
 
-def _count_eligible_playoff_tournaments(
-    league_id: uuid.UUID, db: Session, required: int = 0
-) -> int:
+def _count_eligible_playoff_tournaments(season: Season, db: Session, required: int = 0) -> int:
     """
     Count scheduled (future) league tournaments that are eligible as playoff rounds.
 
@@ -304,17 +306,17 @@ def _count_eligible_playoff_tournaments(
     """
     has_in_progress = db.query(
         db.query(LeagueTournament)
-        .filter_by(league_id=league_id)
+        .filter_by(league_id=season.league_id)
         .join(LeagueTournament.tournament)
-        .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value)
+        .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value, in_season(season))
         .exists()
     ).scalar()
 
     query = (
         db.query(LeagueTournament)
-        .filter_by(league_id=league_id)
+        .filter_by(league_id=season.league_id)
         .join(LeagueTournament.tournament)
-        .filter(Tournament.status == TournamentStatus.SCHEDULED.value)
+        .filter(Tournament.status == TournamentStatus.SCHEDULED.value, in_season(season))
     )
 
     total_scheduled = query.count()
@@ -367,7 +369,7 @@ def create_playoff_config(
     body: PlayoffConfigCreate,
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """Create playoff configuration for the active season (manager only)."""
@@ -382,7 +384,7 @@ def create_playoff_config(
     if body.playoff_size > 0:
         _validate_playoff_size_vs_members(body.playoff_size, league.id, db)
         required = _required_rounds(body.playoff_size)
-        eligible = _count_eligible_playoff_tournaments(league.id, db, required=required)
+        eligible = _count_eligible_playoff_tournaments(season, db, required=required)
         if eligible < required:
             raise HTTPException(
                 status_code=422,
@@ -414,9 +416,9 @@ def create_playoff_config(
 
 @router.get("/{league_id}/playoff/config", response_model=PlayoffConfigOut)
 def get_playoff_config(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
 ):
     """Get playoff config for the active season (members only)."""
@@ -429,7 +431,7 @@ def update_playoff_config(
     body: PlayoffConfigUpdate,
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """Update playoff config (manager only).
@@ -486,7 +488,7 @@ def update_playoff_config(
         if body.playoff_size > 0:
             _validate_playoff_size_vs_members(body.playoff_size, league.id, db)
             required = _required_rounds(body.playoff_size)
-            eligible = _count_eligible_playoff_tournaments(league.id, db, required=required)
+            eligible = _count_eligible_playoff_tournaments(season, db, required=required)
             if eligible < required:
                 raise HTTPException(
                     status_code=422,
@@ -514,9 +516,9 @@ def update_playoff_config(
 
 @router.get("/{league_id}/playoff/bracket", response_model=BracketOut)
 def get_bracket(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -569,13 +571,13 @@ def get_bracket(
     #      12-48h after completion; the score_picks() earnings gate defers scoring
     #      until all made-the-cut entries have earnings.  Seeding before scoring
     #      completes would produce incorrect standings.
-    if config_loaded.status == "pending":
+    if config_loaded.status == "pending" and config_loaded.playoff_size > 0:
         num_rounds_needed = _required_rounds(config_loaded.playoff_size)
         scheduled_count = (
             db.query(LeagueTournament)
             .filter_by(league_id=league.id)
             .join(Tournament, LeagueTournament.tournament_id == Tournament.id)
-            .filter(Tournament.status == TournamentStatus.SCHEDULED.value)
+            .filter(Tournament.status == TournamentStatus.SCHEDULED.value, in_season(season))
             .count()
         )
         if scheduled_count == num_rounds_needed:
@@ -584,7 +586,7 @@ def get_bracket(
                 db.query(LeagueTournament)
                 .filter_by(league_id=league.id)
                 .join(Tournament, LeagueTournament.tournament_id == Tournament.id)
-                .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value)
+                .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value, in_season(season))
                 .count()
             )
             # Condition 3: all picks for completed tournaments are scored.
@@ -645,7 +647,7 @@ def get_bracket(
 @router.post("/{league_id}/playoff/seed", status_code=200, response_model=BracketOut)
 def seed_bracket(
     league_id: uuid.UUID,
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(require_open_season),
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
     db: Session = Depends(get_db),
@@ -1090,6 +1092,7 @@ def override_pod_result(
     body: PlayoffResultOverride,
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    _: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """Manually set the winner of a pod, bypassing scoring (manager only)."""
@@ -1155,6 +1158,7 @@ def get_my_playoff_pod(
         .filter(
             LeagueTournament.league_id == league.id,
             Tournament.status.in_(["scheduled", "in_progress"]),
+            in_season(season),
         )
         .order_by(Tournament.start_date.asc())
         .first()
@@ -1277,10 +1281,10 @@ def get_my_playoff_pod(
 
 @router.get("/{league_id}/playoff/my-picks", response_model=list[PlayoffTournamentPickOut])
 def get_my_playoff_picks(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
     current_user: User = Depends(get_current_user),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
 ):
     """
@@ -1368,6 +1372,7 @@ def revise_playoff_pick(
     body: PlayoffPickRevise,
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    _: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """Change the golfer on an existing playoff pick (manager only)."""
@@ -1457,6 +1462,7 @@ def admin_create_pod_pick(
     body: AdminPickCreate,
     league_and_member: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    _: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """

@@ -1821,16 +1821,17 @@ def _trim_post_championship_tournaments(db: Session) -> int:
     before this cutoff rule existed. Safely skips any tournament that still has
     picks or league_tournament associations (those must be cleaned up manually).
     """
-    tour_champ = (
-        db.query(Tournament)
-        .filter(Tournament.name.ilike("%tour championship%"))
-        .order_by(Tournament.start_date.desc())
-        .first()
-    )
-    if not tour_champ:
-        return 0
-
-    after_cutoff = db.query(Tournament).filter(Tournament.start_date > tour_champ.end_date).all()
+    # Within each year only: next season's tournaments also start after this year's cutoff.
+    after_cutoff = [
+        t
+        for champ in db.query(Tournament).filter(Tournament.name.ilike("%tour championship%")).all()
+        for t in db.query(Tournament)
+        .filter(
+            Tournament.start_date > champ.end_date,
+            Tournament.start_date <= date(champ.start_date.year, 12, 31),
+        )
+        .all()
+    ]
     deleted = 0
     for t in after_cutoff:
         has_deps = (
@@ -2331,7 +2332,15 @@ def full_sync(db: Session, year: int, *, force: bool = False) -> dict:
 
     This is what the scheduler calls daily and what /admin/sync triggers.
     """
+    from app.services.seasons import year_is_over
+
     schedule_result = sync_schedule(db, year)
+    if year_is_over(db, year) and year == date.today().year:
+        # Leagues can start next season as soon as this one is over.
+        try:
+            sync_schedule(db, year + 1)
+        except Exception as exc:
+            log.warning("Next year's schedule didn't sync: %s", exc)
     # Extract athlete data harvested from the scoreboard's inline competitors.
     # Passed to sync_tournament so it can skip individual /athletes/{id} API calls.
     sb_athletes = schedule_result.pop("scoreboard_athletes", {})
@@ -2341,7 +2350,15 @@ def full_sync(db: Session, year: int, *, force: bool = False) -> dict:
         TournamentStatus.IN_PROGRESS.value,
         TournamentStatus.COMPLETED.value,
     }
-    tournaments_to_sync = db.query(Tournament).filter(Tournament.status.in_(active_statuses)).all()
+    # This year's only: older results don't change, and the list would grow every season.
+    tournaments_to_sync = (
+        db.query(Tournament)
+        .filter(
+            Tournament.status.in_(active_statuses),
+            Tournament.start_date.between(date(year, 1, 1), date(year, 12, 31)),
+        )
+        .all()
+    )
 
     # Also sync the soonest upcoming scheduled tournament so the pick form works.
     next_scheduled = (

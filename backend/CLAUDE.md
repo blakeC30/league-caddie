@@ -27,7 +27,8 @@ app/
 ├── worker_main.py    # Worker container entrypoint — runs SQS consumer loop
 ├── models/           # SQLAlchemy ORM models
 │   ├── user.py       # User
-│   ├── league.py     # League, LeagueMember, LeagueMemberStatus, Season
+│   ├── league.py     # League, LeagueMember, LeagueMemberStatus
+│   ├── season.py     # Season, SeasonMember (who played a finished season)
 │   ├── tournament.py # Tournament, TournamentEntry, TournamentStatus
 │   ├── golfer.py     # Golfer
 │   ├── pick.py       # Pick
@@ -60,6 +61,7 @@ app/
     ├── email.py      # send_password_reset_email, send_pick_reminder_email — via Resend (logged-only locally when RESEND_API_KEY is empty)
     ├── picks.py      # validate_new_pick(), validate_pick_change(), all_r1_teed_off() — raises HTTPException
     ├── pick_reminders.py  # create_pick_reminders() (scraper: detect + publish SQS), send_pick_reminders() (worker: aggregate by user + send emails)
+    ├── seasons.py    # Season lifecycle: in_season() filter, season_on_sale, close_if_over, season_members, start_season
     ├── scoring.py    # calculate_standings(), rescore_league_picks() — returns list[dict]
     ├── scraper.py    # ESPN API client, upsert functions, full_sync / sync_tournament; publishes SQS events at status transitions
     ├── scheduler.py  # APScheduler setup — time-driven jobs only (schedule, field, live, finalization, pick reminders)
@@ -85,6 +87,7 @@ tests/
 ├── test_tournaments.py               # GET /tournaments, /field, /leaderboard, /sync-status
 ├── test_google_auth.py               # POST /auth/google (verify_google_id_token mocked)
 ├── test_league_ordering_and_caps.py  # League ordering, caps, request cancel/approve/deny, leave
+├── test_seasons.py                   # Closing, looking back at and renewing seasons
 ├── test_playoff_service.py           # generate_draft_order, assign_pod_2, score_round, advance_bracket, resolve_draft, override_result (direct service calls)
 └── test_playoff_api.py               # Playoff config CRUD, bracket seeding, full lifecycle (preferences → resolve → score → advance), manual override
 ```
@@ -106,25 +109,29 @@ All routes are prefixed with `/api/v1`.
 | PATCH | `/users/me` | token | Update display_name |
 | GET | `/users/me/leagues` | token | User's approved leagues |
 | GET | `/users/me/league-summaries` | token | Batch league summaries (rank, pick with `golfer_pga_tour_id`, tournament, playoff context) for Leagues page. `no_pick_penalty` is the stored value (zero or negative, same as `LeagueOut`); `playoff_champion_name` and `playoff_result` (`champion`/`runner_up`, matched by user id) are null until the final round is completed. In a playoff week: `playoff_round_name`, `playoff_opponents` (names only, no departed members), `playoff_rankings_saved`. `has_playoffs`: enabled with size > 0 this season. `results_pending`: a completed scheduled tournament is waiting for earnings, has an unscored pick, or its playoff round has not been advanced |
-| POST | `/leagues` | token | Create league (creator → manager) |
+| GET | `/users/me/past-leagues` | token | Seasons the user finished in leagues they have left |
+| POST | `/leagues` | token | Create league (creator → manager) for the season on sale |
 | GET | `/leagues/join/{invite_code}` | token | Preview league (no side effects) |
 | GET | `/leagues/my-requests` | token | User's pending requests |
 | POST | `/leagues/join/{invite_code}` | token | Submit join request |
-| GET | `/leagues/{league_id}` | member | League details |
+| GET | `/leagues/{league_id}` | viewer | League details |
+| GET | `/leagues/{league_id}/seasons` | member | Years before the active season, newest first |
+| GET | `/leagues/{league_id}/renewal` | member | `{season_year, season_over, next_season_year, member_count, tier, is_free}` |
+| POST | `/leagues/{league_id}/renew` | manager | Start the next season of an admin league. Others pay through Stripe |
 | PATCH | `/leagues/{league_id}` | manager | Update name/penalty |
 | GET | `/leagues/{league_id}/members` | member | Approved members only |
-| GET | `/leagues/{league_id}/roster` | member | Roster: display_name, first_name, last_name, email for approved members |
+| GET | `/leagues/{league_id}/roster` | viewer | Roster: display_name, first_name, last_name, email for approved members |
 | PATCH | `/leagues/{league_id}/members/{user_id}/role` | manager | |
 | DELETE | `/leagues/{league_id}/members/{user_id}` | manager | |
 | GET | `/leagues/{league_id}/requests` | manager | Pending join requests |
 | POST | `/leagues/{league_id}/requests/{user_id}/approve` | manager | |
 | DELETE | `/leagues/{league_id}/requests/me` | token | User withdraws own request |
 | DELETE | `/leagues/{league_id}/requests/{user_id}` | manager | Deny request |
-| GET | `/leagues/{league_id}/tournaments` | member | League's selected tournaments (returns `LeagueTournamentOut` with `effective_multiplier` and `all_r1_teed_off`) |
+| GET | `/leagues/{league_id}/tournaments` | viewer | League's selected tournaments (returns `LeagueTournamentOut` with `effective_multiplier` and `all_r1_teed_off`) |
 | PUT | `/leagues/{league_id}/tournaments` | manager | Atomically replace schedule; body: `{tournaments: [{tournament_id, multiplier?}]}`; validates sufficient future tournaments for playoff config if pending |
 | POST | `/leagues/{league_id}/send-email` | manager | Send email to league members; body: `{recipient_user_ids, subject, body}`; empty recipient list = all opted-in; rate limit 2/hour; returns 202 + audit record |
 | GET | `/leagues/{league_id}/emails` | manager | List last 20 emails sent to this league |
-| GET | `/tournaments` | token | All/filtered by status |
+| GET | `/tournaments` | token | Filter by status and `year`. Without a year: scheduled and live ones of any year, otherwise this year |
 | GET | `/tournaments/{id}` | token | Tournament details |
 | GET | `/tournaments/{id}/field` | token | Golfers in field — returns `GolferInFieldOut[]` (includes `tee_time`); WD golfers excluded; all others returned regardless of status so frontend can grey out teed-off golfers |
 | GET | `/tournaments/{id}/leaderboard` | token | Full leaderboard with per-round data; includes `last_synced_at` (UTC ISO timestamp or null) set at end of each `sync_tournament` run |
@@ -133,12 +140,12 @@ All routes are prefixed with `/api/v1`.
 | GET | `/golfers/{id}` | token | Golfer details |
 | POST | `/leagues/{league_id}/picks` | member | Submit pick |
 | GET | `/leagues/{league_id}/picks/member-context` | member | Member's pick context (next tournament, used golfers) |
-| GET | `/leagues/{league_id}/picks/mine` | member | My picks this season |
-| GET | `/leagues/{league_id}/picks` | member | All picks (completed tournaments only) |
-| GET | `/leagues/{league_id}/picks/tournament/{tournament_id}` | member | All picks for a specific tournament (pick breakdown) |
+| GET | `/leagues/{league_id}/picks/mine` | viewer | My picks this season |
+| GET | `/leagues/{league_id}/picks` | viewer | All picks (completed tournaments only) |
+| GET | `/leagues/{league_id}/picks/tournament/{tournament_id}` | viewer | All picks for a specific tournament (pick breakdown) |
 | PATCH | `/leagues/{league_id}/picks/{pick_id}` | member | Change golfer |
 | PUT | `/leagues/{league_id}/picks/admin-override` | manager | Admin override a pick |
-| GET | `/leagues/{league_id}/standings` | member | Season standings. Each row has `last_result` (`{tournament_name, golfer_name, points}`) for the latest fully scored regular-season tournament; no pick → `golfer_name` null and `points` = penalty; null before the first scored tournament or when the cached row predates the field |
+| GET | `/leagues/{league_id}/standings` | viewer | Season standings. Each row has `last_result` (`{tournament_name, golfer_name, points}`) for the latest fully scored regular-season tournament; no pick → `golfer_name` null and `points` = penalty; null before the first scored tournament or when the cached row predates the field |
 | GET  | `/admin/stats` | platform_admin | Aggregated platform stats (counts only, no PII) |
 | POST | `/admin/sync` | platform_admin | Full ESPN data sync |
 | POST | `/admin/sync/{pga_tour_id}` | platform_admin | Sync single tournament |
@@ -147,9 +154,9 @@ All routes are prefixed with `/api/v1`.
 | POST | `/admin/import-members` | platform_admin | Bulk import members from CSV |
 | POST | `/admin/import-picks` | platform_admin | Bulk import picks from CSV |
 | POST | `/leagues/{league_id}/playoff/config` | manager | Create playoff config for active season (always sets is_enabled=True) |
-| GET | `/leagues/{league_id}/playoff/config` | member | Get playoff config |
+| GET | `/leagues/{league_id}/playoff/config` | viewer | Get playoff config |
 | PATCH | `/leagues/{league_id}/playoff/config` | manager | Update config (only when status=pending) |
-| GET | `/leagues/{league_id}/playoff/bracket` | member | Full bracket — all rounds, pods, picks |
+| GET | `/leagues/{league_id}/playoff/bracket` | viewer | Full bracket — all rounds, pods, picks |
 | POST | `/leagues/{league_id}/playoff/rounds/{round_id}/open` | manager | Admin override: explicitly open draft for a round (no-op if already drafting). In normal flow this is not needed — bracket is auto-seeded when schedule locks and rounds start as "drafting"; subsequent rounds auto-open after advance |
 | POST | `/leagues/{league_id}/playoff/rounds/{round_id}/resolve` | manager | Process preferences → picks (drafting→locked) |
 | POST | `/leagues/{league_id}/playoff/rounds/{round_id}/score` | manager | Populate points_earned from tournament results |
@@ -163,14 +170,16 @@ All routes are prefixed with `/api/v1`.
 | PATCH | `/leagues/{league_id}/playoff/picks/{pick_id}` | manager | Revise golfer on a playoff pick |
 | POST | `/leagues/{league_id}/playoff/pods/{pod_id}/admin-pick` | manager | Create a playoff pick for a pod member (bypasses draft) |
 | GET | `/leagues/{league_id}/playoff/my-pod` | member | Lightweight playoff pod context for current user — always 200, returns `is_playoff_week=False` if no active playoff config; used by Dashboard/MakePick |
-| GET | `/leagues/{league_id}/playoff/my-picks` | member | Current user's playoff picks per tournament (all rounds in active season) — own picks never hidden by R1 tee time check |
+| GET | `/leagues/{league_id}/playoff/my-picks` | viewer | Current user's playoff picks per tournament (all rounds in active season) — own picks never hidden by R1 tee time check |
 | GET | `/stripe/pricing` | — | List all four pricing tiers and their prices |
-| POST | `/stripe/create-checkout-session` | manager | Create Stripe Checkout session for existing league; body: `{league_id, tier, upgrade?}` → returns `{url}` |
+| POST | `/stripe/create-checkout-session` | manager | Create Stripe Checkout session for existing league; body: `{league_id, tier, upgrade?, renew?}` → returns `{url}`. `renew` buys the next season; the webhook then starts it. 422 if the plan is too small for the members |
 | POST | `/stripe/create-league-checkout` | token | Create Stripe Checkout that creates a new league on payment; body includes league_name, tier, no_pick_penalty → returns `{url}` |
 | POST | `/stripe/webhook` | — (Stripe sig) | Stripe webhook handler; handles `checkout.session.completed`; raw body required for signature verification |
 | GET | `/leagues/{league_id}/purchase` | member | Current season purchase status for the league — NOT gated by require_active_purchase |
 
-**Payment gating**: all operational endpoints (picks, standings, members, tournaments, playoff) require an active `LeaguePurchase.paid_at` for the current year. Returns HTTP 402 if unpurchased. Platform admin–created leagues are bypassed permanently; `require_active_purchase` returns `None` for them.
+**Viewer** routes take `?season=YEAR` (default: the active season). Members can view any season; people who left can view the ones they played.
+
+**Payment gating**: all operational endpoints (picks, standings, members, tournaments, playoff) require a `LeaguePurchase.paid_at` for the year of the league's active season, not the calendar year, so a finished season stays open. Returns HTTP 402 if unpurchased. Platform admin–created leagues are bypassed permanently; `require_active_purchase` returns `None` for them.
 
 **CRITICAL — FastAPI route ordering**: Literal path segments must be defined BEFORE parameterized ones. Example in `leagues.py`:
 ```python
@@ -188,10 +197,13 @@ get_current_user          ← validates JWT access token from Authorization head
   └─ get_league_or_404    ← looks up league by league_id
        └─ require_league_member   ← checks approved membership
             └─ require_league_manager   ← checks manager role
-            └─ require_active_purchase  ← 402 if no paid LeaguePurchase for current year;
+            └─ require_active_purchase  ← 402 if no paid LeaguePurchase for the active season's year;
                                            bypassed (returns None) when league creator OR
                                            current user is_platform_admin
+       └─ require_season_viewer   ← members, or people who left viewing a season they played (membership None)
   └─ get_active_season    ← gets active season for league
+       └─ get_viewed_season    ← ?season=YEAR, or the active one. Read-only routes
+       └─ require_open_season  ← 422 once the season is over. Routes that change results or schedule
 ```
 
 FastAPI caches dependency results within a single request — each runs once even if multiple route params depend on it.
@@ -225,13 +237,14 @@ Always call `db.commit()` explicitly. Never rely on auto-commit. Use `db.refresh
 | `password_reset_tokens` | id (UUID), user_id (FK→users, CASCADE), token_hash (SHA-256 hex, indexed), expires_at, used_at (nullable — set on redemption), created_at |
 | `leagues` | id (UUID), name, invite_code (unique, 16-char token), is_public, accepting_requests, auto_accept_requests, is_admin_league (bool, default false), has_active_purchase (bool, default false), no_pick_penalty (default=-50000) — no description column |
 | `league_members` | league_id, user_id, role ("manager"\|"member"), status ("pending"\|"approved") |
-| `seasons` | league_id, year (int), is_active, standings_cache (JSON, nullable), standings_cached_at (DateTime, nullable); UNIQUE(league_id, year) |
+| `season_members` | season_id, user_id (composite PK), role, joined_at — written once, when the season is over. Use `season_members()` in services/seasons.py to get the people of any season |
+| `seasons` | league_id, year (int), is_active (the latest one, also between seasons), completed_at and no_pick_penalty (null until the season is over, then frozen), standings_cache (JSON, nullable), standings_cached_at (DateTime, nullable); UNIQUE(league_id, year) |
 | `tournaments` | pga_tour_id (unique), name, start_date, end_date, status, competition_id (nullable), is_team_event (bool), last_synced_at (DateTime, nullable), purse_usd (int, nullable) |
 | `tournament_entries` | tournament_id, golfer_id, tee_time, earnings_usd, finish_position, team_competitor_id (nullable) |
 | `tournament_entry_rounds` | tournament_entry_id (FK→tournament_entries.id), round_number (int), tee_time (UTC, nullable), score (int, nullable), score_to_par (int, nullable), position (str(10), nullable), is_playoff (bool); UNIQUE(tournament_entry_id, round_number) |
 | `golfers` | pga_tour_id (unique), name, world_ranking, country |
 | `picks` | league_id, season_id, user_id, tournament_id, golfer_id, points_earned (nullable); UNIQUE(league_id, season_id, user_id, tournament_id) |
-| `league_tournaments` | league_id, tournament_id, multiplier (float nullable); UNIQUE(league_id, tournament_id) |
+| `league_tournaments` | Holds every season's schedule: always filter with `in_season(season)`. league_id, tournament_id, multiplier (float nullable); UNIQUE(league_id, tournament_id) |
 | `league_emails` | id (UUID), league_id (FK→leagues SET NULL, nullable), sender_id (FK→users SET NULL, nullable), subject (VARCHAR 100), body (TEXT), recipient_count (int), created_at; INDEX(league_id) |
 | `playoff_configs` | id (UUID), league_id, season_id, is_enabled, playoff_size, draft_style, picks_per_round (JSON int array, one entry per round), status, seeded_at; UNIQUE(league_id, season_id) |
 | `playoff_rounds` | id (int), playoff_config_id, round_number, tournament_id (nullable), draft_opens_at, draft_resolved_at, status; UNIQUE(playoff_config_id, round_number) |
@@ -242,7 +255,7 @@ Always call `db.commit()` explicitly. Never rely on auto-commit. Use `db.refresh
 | `stripe_customers` | id (UUID), user_id (FK→users, unique, CASCADE), stripe_customer_id (VARCHAR 64, unique), created_at |
 | `deleted_leagues` | id (UUID, same as original league), name, created_by (UUID, no FK), created_at, deleted_at, deleted_by (UUID, no FK) — pure audit table, no FK constraints |
 | `league_purchases` | id (UUID), league_id (FK→leagues SET NULL, nullable), deleted_league_id (FK→deleted_leagues RESTRICT, nullable), season_year (int), tier (VARCHAR 16), member_limit (int), stripe_customer_id, stripe_payment_intent_id, stripe_checkout_session_id, amount_cents, paid_at (nullable — null = unpaid/admin-exempt), created_at; UNIQUE(league_id, season_year) |
-| `league_purchase_events` | id (UUID), league_id (FK→leagues SET NULL, nullable), deleted_league_id (FK→deleted_leagues RESTRICT, nullable), season_year (int), tier, member_limit, stripe IDs, amount_cents, event_type ("purchase"\|"upgrade"\|"initial"), paid_at, created_at; INDEX(league_id, season_year) |
+| `league_purchase_events` | id (UUID), league_id (FK→leagues SET NULL, nullable), deleted_league_id (FK→deleted_leagues RESTRICT, nullable), season_year (int), tier, member_limit, stripe IDs, amount_cents, event_type ("purchase"\|"upgrade"\|"initial"\|"duplicate"), paid_at, created_at; INDEX(league_id, season_year) |
 | `stripe_webhook_failures` | id (UUID), stripe_event_id (VARCHAR 255, unique), event_type (VARCHAR 100), webhook_body (JSONB), error_message (text), resolved_at (DateTime, nullable), retry_count (int, default 0), created_at |
 
 ### Points Formula
@@ -303,6 +316,7 @@ Existing migration files (in order):
 35. `c7e2a1f9b4d3` — add `thru` and `started_on_back` columns to `tournament_entry_rounds`
 36. `f2b3c4d5e6a7` — add partial unique index enforcing one active season per league
 37. `w9x1y3z5a7b9` — add `league_emails` table and `users.manager_emails_enabled` (bool, default true)
+38. `x0y2z4a6b8c0` — add `season_members` table, `seasons.completed_at` and `seasons.no_pick_penalty`
 
 New migrations still go in `alembic/versions/` with correct `down_revision` chaining.
 - Local dev: apply manually via psql (above)
@@ -314,9 +328,9 @@ ESPN unofficial API — no auth required, but undocumented and may change.
 
 - `sync_schedule(db, year)` — fetch PGA Tour schedule for a year, upsert Tournaments; also trims any post-Tour-Championship rows
 - `sync_tournament(db, pga_tour_id)` — sync field (always via per-golfer /linescores) + earnings (concurrently for completed tournaments) + score picks; routes to team or individual path based on `is_team_event`
-- `full_sync(db, year)` — sync schedule then all in-progress/completed + next scheduled tournament
+- `full_sync(db, year)` — sync schedule then that year's in-progress/completed + next scheduled tournament. Once the year's Tour Championship is over it also syncs next year's schedule, which opens renewals and new leagues
 - `score_picks(db, tournament)` — populate `picks.points_earned` for completed tournament; defers via earnings completeness gate until all made-the-cut entries have earnings (72-hour escape hatch)
-- `_trim_post_championship_tournaments(db)` — deletes any Tournament rows starting after the Tour Championship ends (called by `sync_schedule`)
+- `_trim_post_championship_tournaments(db)` — deletes Tournament rows of the same year that start after the Tour Championship ends (called by `sync_schedule`)
 
 **Tour Championship cutoff:** The Tour Championship is the last valid fantasy-season event. `parse_schedule_response` filters out any ESPN events that start after it ends. `sync_schedule` also calls `_trim_post_championship_tournaments` to clean up any rows that slipped in before this rule existed. Post-Tour-Championship tournaments cannot be added to any league schedule.
 
@@ -384,6 +398,8 @@ docker compose exec backend python -m pytest tests/test_scoring.py -v
 ```
 
 Test DB: `league_caddie_test` (separate from dev). Fixtures in `conftest.py` truncate tables after every test. Key fixtures: `client` (FastAPI TestClient), `db` (SQLAlchemy session), `auth_headers` (Authorization header dict), `registered_user` (creates user + returns token).
+
+**The date is fixed at 2026-06-17** (`time_machine` in `conftest.py`), because a season is one calendar year and tests make tournaments a few days from today. Use `time_machine.travel()` for another date. The database's own `now()` is still the real time.
 
 Coverage baseline: **90%** (enforced by `fail_under = 90` in pyproject.toml and CI pipeline via `--cov --cov-fail-under=90`).
 

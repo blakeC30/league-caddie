@@ -3,10 +3,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ClearableInput } from "../components/ClearableInput";
 import { useStandings } from "../hooks/usePick";
-import { useLeaguePurchase } from "../hooks/useLeague";
+import { useLeaguePurchase, usePastSeasons, useSeason } from "../hooks/useLeague";
 import { useBracket } from "../hooks/usePlayoff";
 import { PlanRequired } from "../components/PlanRequired";
 import { LeaderboardSkeleton } from "../components/Skeleton";
@@ -30,6 +30,8 @@ export function Standings() {
     document.title = "Standings — League Caddie";
   }, []);
   const { data: bracket } = useBracket(leagueId!);
+  const season = useSeason();
+  const pastSeasons = (usePastSeasons(leagueId!).data ?? []).filter((year) => year !== season);
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
   const [expanded, setExpanded] = useState(() => searchParams.get("expand") === "1");
   const hasPlayoffs = !!bracket;
@@ -167,6 +169,15 @@ export function Standings() {
 
       {/* Pick breakdown — hidden in bracket view */}
       {pageView === "standings" && <TournamentPicksSection leagueId={leagueId!} />}
+
+      {pastSeasons.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-4 text-sm text-gray-600">
+          Past seasons
+          {pastSeasons.map((year) => (
+            <Link key={year} to={`/leagues/${leagueId}?season=${year}`} className={TEXT_LINK}>{year}</Link>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

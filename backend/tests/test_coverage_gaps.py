@@ -575,6 +575,17 @@ class TestStripeCreateLeagueCheckout:
     def test_create_league_checkout_returns_url(self, client, db):
         _make_user(db, "checkout1@test.com")
         headers = _login(client, "checkout1@test.com")
+        start = date.today() + timedelta(days=7)
+        db.add(
+            Tournament(
+                pga_tour_id="R-on-sale",
+                name="Next Open",
+                start_date=start,
+                end_date=start + timedelta(days=3),
+                status=TournamentStatus.SCHEDULED.value,
+            )
+        )
+        db.commit()
 
         mock_session = MagicMock()
         mock_session.url = "https://checkout.stripe.com/league"

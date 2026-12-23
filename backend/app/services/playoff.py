@@ -35,6 +35,7 @@ from app.models import (
     TournamentEntry,
 )
 from app.services.scoring import calculate_standings
+from app.services.seasons import in_season
 
 log = logging.getLogger(__name__)
 
@@ -267,7 +268,7 @@ def seed_playoff(db: Session, config: PlayoffConfig) -> None:
         db.query(LeagueTournament)
         .filter_by(league_id=config.league_id)
         .join(LeagueTournament.tournament)
-        .filter(TournamentModel.status == TournamentStatus.SCHEDULED.value)
+        .filter(TournamentModel.status == TournamentStatus.SCHEDULED.value, in_season(season))
         .order_by(TournamentModel.start_date.asc())
         .all()
     )

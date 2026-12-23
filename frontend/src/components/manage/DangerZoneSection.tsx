@@ -18,7 +18,7 @@ export function DangerZoneSection({ league, leagueId }: DangerZoneSectionProps) 
   return (
     <section className={`${CARD} border-red-300! space-y-4`}>
       <h2 className={SECTION_TITLE}>Delete league</h2>
-      <p className="text-sm text-gray-600">This deletes the members, picks and standings for good.</p>
+      <p className="text-sm text-gray-600">This deletes the members, picks and standings of every season for good.</p>
 
       {confirming ? (
         <div className="space-y-4">

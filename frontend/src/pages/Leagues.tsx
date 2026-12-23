@@ -12,11 +12,11 @@ import type { LeagueSummary } from "../api/endpoints";
 import { LeagueCard } from "../components/LeagueCard";
 import { LoadError } from "../components/LoadError";
 import { Modal } from "../components/Modal";
-import { useLeagueSummaries, useMyRequests, useCancelMyRequest } from "../hooks/useLeague";
+import { useAtLeagueCap, useLeagueSummaries, useMyRequests, useCancelMyRequest, usePastLeagues } from "../hooks/useLeague";
 import { useAppConfig } from "../hooks/useAppConfig";
 import { useAuthStore } from "../store/authStore";
 import { SkeletonBlock } from "../components/Skeleton";
-import { BUTTON_ON_DARK, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE } from "../styles";
+import { BUTTON_ON_DARK, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
 
 /** True when the member can still pick, or rank golfers for a playoff round, and hasn't. */
 function needsPick(s: LeagueSummary): boolean {
@@ -42,7 +42,8 @@ export function Leagues() {
   const [withdrawLeagueId, setWithdrawLeagueId] = useState<string | null>(null);
   const withdrawLeagueName = pendingRequests?.find((r) => String(r.league_id) === withdrawLeagueId)?.league_name;
 
-  const atLeagueCap = !!summaries && (summaries.length + (pendingRequests?.length ?? 0)) >= 5;
+  const atLeagueCap = useAtLeagueCap();
+  const { data: pastLeagues = [] } = usePastLeagues();
   const createBlocked =
     !!appConfig?.league_creation_restricted && !user?.is_platform_admin;
   const empty = summaries?.length === 0;
@@ -143,6 +144,21 @@ export function Leagues() {
             </form>
           </section>
         </div>
+      )}
+
+      {pastLeagues.length > 0 && (
+        <section className="space-y-3 pt-2">
+          <h2 className={SECTION_TITLE}>Past leagues</h2>
+          <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-200">
+            {pastLeagues.map((l) => (
+              <li key={`${l.league_id}-${l.season_year}`} className="px-5 py-2">
+                <Link to={`/leagues/${l.league_id}?season=${l.season_year}`} className={TEXT_LINK}>
+                  <span className="min-w-0 break-words">{l.name}, {l.season_year}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {withdrawLeagueId && (

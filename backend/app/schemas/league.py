@@ -66,6 +66,7 @@ class LeagueOut(BaseModel):
     accepting_requests: bool
     auto_accept_requests: bool
     created_at: datetime
+    season_year: int | None  # The active season
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -108,6 +109,31 @@ class LeagueJoinPreview(BaseModel):
     accepting_requests: bool
     # True when the league auto-accepts join requests (no pending state)
     auto_accept_requests: bool
+    # The season that just ended, while the next one hasn't started. Nobody can join until then.
+    finished_season: int | None = None
+
+
+class PastLeagueOut(BaseModel):
+    """A season the user finished in a league they have since left."""
+
+    league_id: uuid.UUID
+    name: str
+    season_year: int
+
+
+class RenewalOut(BaseModel):
+    """Whether this league can start its next season, and what that takes."""
+
+    season_year: int
+    # Results are final and nothing in this season can change any more
+    season_over: bool
+    # None while the PGA Tour hasn't published the next schedule
+    next_season_year: int | None
+    member_count: int
+    # The plan of the season that ended. None if it had none.
+    tier: str | None
+    # Leagues made by a platform admin start seasons without paying
+    is_free: bool
 
 
 class LeagueRequestOut(BaseModel):

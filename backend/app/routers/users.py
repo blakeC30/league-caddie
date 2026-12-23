@@ -30,11 +30,12 @@ from app.models import (
     PlayoffPodMember,
     PlayoffRound,
     Season,
+    SeasonMember,
     Tournament,
     TournamentStatus,
     User,
 )
-from app.schemas.league import LeagueOut
+from app.schemas.league import LeagueOut, PastLeagueOut
 from app.schemas.user import (
     LeagueSummaryOut,
     LeagueSummaryPick,
@@ -92,6 +93,32 @@ def get_my_leagues(
     return [m.league for m in memberships]
 
 
+@router.get("/me/past-leagues", response_model=list[PastLeagueOut])
+def get_my_past_leagues(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Seasons the user finished in leagues they are no longer in, newest first."""
+    rows = (
+        db.query(League.id, League.name, Season.year)
+        .join(Season, Season.league_id == League.id)
+        .join(SeasonMember, SeasonMember.season_id == Season.id)
+        .filter(
+            SeasonMember.user_id == current_user.id,
+            ~db.query(LeagueMember)
+            .filter(
+                LeagueMember.league_id == League.id,
+                LeagueMember.user_id == current_user.id,
+                LeagueMember.status == LeagueMemberStatus.APPROVED.value,
+            )
+            .exists(),
+        )
+        .order_by(Season.year.desc(), League.name)
+        .all()
+    )
+    return [PastLeagueOut(league_id=r.id, name=r.name, season_year=r.year) for r in rows]
+
+
 @router.get("/me/league-summaries", response_model=list[LeagueSummaryOut])
 def get_league_summaries(
     current_user: User = Depends(get_current_user),
@@ -136,6 +163,12 @@ def get_league_summaries(
         .options(joinedload(LeagueTournament.tournament))
         .all()
     )
+    league_tournaments = [
+        lt
+        for lt in league_tournaments
+        if (season := season_by_league.get(lt.league_id))
+        and lt.tournament.start_date.year == season.year
+    ]
 
     # Group by league_id
     lt_by_league: dict[uuid.UUID, list[LeagueTournament]] = {}

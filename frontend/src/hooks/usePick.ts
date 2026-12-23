@@ -5,11 +5,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { golfersApi, picksApi, standingsApi, tournamentsApi } from "../api/endpoints";
+import { useSeason } from "./useLeague";
 
-export function useTournaments(status?: "scheduled" | "in_progress" | "completed") {
+/** Scheduled and live tournaments of any year. Everything else is one year: this one, unless `year` is given. */
+export function useTournaments(status?: "scheduled" | "in_progress" | "completed", year?: number | null) {
   return useQuery({
-    queryKey: ["tournaments", status ?? "all"],
-    queryFn: () => tournamentsApi.list(status),
+    queryKey: ["tournaments", status ?? "all", year],
+    queryFn: () => tournamentsApi.list(status, year ?? undefined),
+    enabled: year !== null,
   });
 }
 
@@ -30,17 +33,19 @@ export function useAllGolfers() {
 }
 
 export function useMyPicks(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["myPicks", leagueId],
-    queryFn: () => picksApi.mine(leagueId),
+    queryKey: ["myPicks", leagueId, season],
+    queryFn: () => picksApi.mine(leagueId, season),
     enabled: !!leagueId,
   });
 }
 
 export function useAllPicks(leagueId: string, userId?: string, enabled = true) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["allPicks", leagueId, userId ?? "all"],
-    queryFn: () => picksApi.all(leagueId, userId),
+    queryKey: ["allPicks", leagueId, userId ?? "all", season],
+    queryFn: () => picksApi.all(leagueId, userId, season),
     enabled: !!leagueId && enabled,
   });
 }
@@ -58,9 +63,10 @@ export function useMemberPickContext(
 }
 
 export function useTournamentPicksSummary(leagueId: string, tournamentId: string | null) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["tournamentPicksSummary", leagueId, tournamentId],
-    queryFn: () => picksApi.tournamentSummary(leagueId, tournamentId!),
+    queryKey: ["tournamentPicksSummary", leagueId, tournamentId, season],
+    queryFn: () => picksApi.tournamentSummary(leagueId, tournamentId!, season),
     enabled: !!leagueId && !!tournamentId,
     retry: false, // don't retry the 403 "scheduled" response
     staleTime: 60 * 1000, // 1 min — pick summaries change only when picks are submitted
@@ -68,9 +74,10 @@ export function useTournamentPicksSummary(leagueId: string, tournamentId: string
 }
 
 export function useStandings(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["standings", leagueId],
-    queryFn: () => standingsApi.get(leagueId),
+    queryKey: ["standings", leagueId, season],
+    queryFn: () => standingsApi.get(leagueId, season),
     enabled: !!leagueId,
     staleTime: 5 * 60 * 1000, // 5 min — standings only change when picks score (nightly)
   });

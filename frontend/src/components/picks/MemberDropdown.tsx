@@ -1,17 +1,17 @@
 import { useRef, useEffect, useState, useMemo } from "react";
 import { useDropdownDirection } from "../../hooks/useDropdownDirection";
-import type { LeagueMember } from "../../api/endpoints";
+import type { RosterMember } from "../../hooks/useLeague";
 import { INPUT, MENU, MENU_ITEM } from "../../styles";
 
 export interface MemberDropdownProps {
-  approvedMembers: LeagueMember[];
+  members: RosterMember[];
   viewingUserId: string | null;
   onSelectUser: (userId: string) => void;
 }
 
 const VISIBLE_LIMIT = 50;
 
-export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }: MemberDropdownProps) {
+export function MemberDropdown({ members, viewingUserId, onSelectUser }: MemberDropdownProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -45,12 +45,12 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
   }, [search]);
 
   const sortedMembers = useMemo(
-    () => [...approvedMembers].sort((a, b) =>
-      a.user.display_name
+    () => [...members].sort((a, b) =>
+      a.display_name
         .trim()
-        .localeCompare(b.user.display_name.trim(), undefined, { sensitivity: "base" })
+        .localeCompare(b.display_name.trim(), undefined, { sensitivity: "base" })
     ),
-    [approvedMembers],
+    [members],
   );
 
   const viewingMember = sortedMembers.find((m) => m.user_id === viewingUserId);
@@ -58,7 +58,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
   const filteredMembers = useMemo(() => {
     const filtered = debouncedSearch
       ? sortedMembers.filter((m) =>
-          m.user.display_name.toLowerCase().includes(debouncedSearch.toLowerCase())
+          m.display_name.toLowerCase().includes(debouncedSearch.toLowerCase())
         )
       : sortedMembers;
     return filtered.slice(0, VISIBLE_LIMIT);
@@ -67,7 +67,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
   const totalMatches = useMemo(() => {
     if (!debouncedSearch) return sortedMembers.length;
     return sortedMembers.filter((m) =>
-      m.user.display_name.toLowerCase().includes(debouncedSearch.toLowerCase())
+      m.display_name.toLowerCase().includes(debouncedSearch.toLowerCase())
     ).length;
   }, [sortedMembers, debouncedSearch]);
 
@@ -93,7 +93,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
       >
         <span className="text-gray-600">Showing</span>
         <span className="flex-1 text-left truncate">
-          {viewingMember ? viewingMember.user.display_name : "Select a member…"}
+          {viewingMember ? viewingMember.display_name : "Select a member…"}
         </span>
         <svg
           className={`h-4 w-4 text-gray-600 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
@@ -134,7 +134,7 @@ export function MemberDropdown({ approvedMembers, viewingUserId, onSelectUser }:
                       m.user_id === viewingUserId ? "bg-stone-100 font-semibold text-gray-900" : "hover:bg-gray-50 text-gray-900"
                     }`}
                   >
-                    <span className="truncate">{m.user.display_name}</span>
+                    <span className="truncate">{m.display_name}</span>
                   </button>
                 ))}
                 {totalMatches > VISIBLE_LIMIT && (

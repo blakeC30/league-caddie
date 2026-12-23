@@ -3,15 +3,74 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { leaguesApi, stripeApi, usersApi } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
+import { useAppConfig } from "./useAppConfig";
 import type { LeagueEmailOut, LeaguePurchaseEvent, LeaguePurchaseStatus, PricingTier, SendLeagueEmailRequest } from "../api/endpoints";
+
+/** The past season being looked at, from `?season=2026`. Undefined for the league's latest season. */
+export function useSeason(): number | undefined {
+  const [params] = useSearchParams();
+  return Number(params.get("season")) || undefined;
+}
+
+/** Makes links inside a league. They stay in the past season being looked at, if there is one. */
+export function useLeagueLink(leagueId: string) {
+  const season = useSeason();
+  return (path = "") =>
+    `/leagues/${leagueId}${path}${season ? `${path.includes("?") ? "&" : "?"}season=${season}` : ""}`;
+}
 
 export function useLeagueSummaries() {
   return useQuery({
     queryKey: ["leagueSummaries"],
     queryFn: () => usersApi.leagueSummaries(),
+  });
+}
+
+/** Seasons the user finished in leagues they have left. */
+export function usePastLeagues() {
+  return useQuery({
+    queryKey: ["pastLeagues"],
+    queryFn: usersApi.pastLeagues,
+  });
+}
+
+/** Whether the user is in 5 leagues, counting requests. A league whose season is over doesn't count. */
+export function useAtLeagueCap(): boolean {
+  const { data: leagues } = useMyLeagues();
+  const { data: requests } = useMyRequests();
+  const { data: config } = useAppConfig();
+  const year = config?.season_on_sale ?? new Date().getFullYear();
+  const playing = leagues?.filter((l) => l.season_year === null || l.season_year >= year) ?? [];
+  return playing.length + (requests?.length ?? 0) >= 5;
+}
+
+/** The years this league played before its latest season, newest first. */
+export function usePastSeasons(leagueId: string) {
+  return useQuery({
+    queryKey: ["pastSeasons", leagueId],
+    queryFn: () => leaguesApi.pastSeasons(leagueId),
+    enabled: !!leagueId,
+  });
+}
+
+/** Whether the league's season is over and its next one can start. */
+export function useRenewal(leagueId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["renewal", leagueId],
+    queryFn: () => leaguesApi.renewal(leagueId),
+    enabled: !!leagueId && enabled,
+  });
+}
+
+export function useRenewFree(leagueId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => leaguesApi.renew(leagueId),
+    onSuccess: () => qc.invalidateQueries(), // Everything in the league is about the new season now
   });
 }
 
@@ -23,9 +82,10 @@ export function useMyLeagues() {
 }
 
 export function useLeague(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["league", leagueId],
-    queryFn: () => leaguesApi.get(leagueId),
+    queryKey: ["league", leagueId, season],
+    queryFn: () => leaguesApi.get(leagueId, season),
     enabled: !!leagueId,
   });
 }
@@ -44,26 +104,30 @@ export function useUpdateLeague(leagueId: string) {
   });
 }
 
+/** Who is in the league now. For the people in a past season, use useRoster. */
 export function useLeagueMembers(leagueId: string) {
+  const season = useSeason();
   return useQuery({
     queryKey: ["leagueMembers", leagueId],
     queryFn: () => leaguesApi.members(leagueId),
-    enabled: !!leagueId,
+    enabled: !!leagueId && !season,
   });
 }
 
 /**
- * Whether the signed-in user manages this league. Undefined until it is known.
+ * Whether the signed-in user manages this league. Undefined until it is known, false in a past season.
  * The member list is refused (402) while a league has no plan, so the summaries answer then.
  */
 export function useIsManager(leagueId: string): boolean | undefined {
   const userId = useAuthStore((s) => s.user?.id);
+  const season = useSeason();
   const { data: members, isError } = useLeagueMembers(leagueId);
   const { data: summaries } = useQuery({
     queryKey: ["leagueSummaries"],
     queryFn: () => usersApi.leagueSummaries(),
     enabled: isError,
   });
+  if (season) return false; // A past season can't be changed
   if (members) return members.some((m) => m.user_id === userId && m.role === "manager");
   return summaries && (summaries.find((s) => s.league_id === leagueId)?.is_manager ?? false);
 }
@@ -134,7 +198,10 @@ export function useRemoveMember(leagueId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (userId: string) => leaguesApi.removeMember(leagueId, userId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["leagueMembers", leagueId] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["leagueMembers", leagueId] });
+      qc.invalidateQueries({ queryKey: ["renewal", leagueId] });
+    },
   });
 }
 
@@ -145,6 +212,7 @@ export function useLeaveLeague() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["myLeagues"] });
       qc.invalidateQueries({ queryKey: ["leagueSummaries"] });
+      qc.invalidateQueries({ queryKey: ["pastLeagues"] });
     },
   });
 }
@@ -161,9 +229,10 @@ export function useDeleteLeague() {
 }
 
 export function useLeagueTournaments(leagueId: string) {
+  const season = useSeason();
   return useQuery({
-    queryKey: ["leagueTournaments", leagueId],
-    queryFn: () => leaguesApi.getTournaments(leagueId),
+    queryKey: ["leagueTournaments", leagueId, season],
+    queryFn: () => leaguesApi.getTournaments(leagueId, season),
     enabled: !!leagueId,
   });
 }
@@ -202,6 +271,7 @@ export function useApproveRequest(leagueId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pendingRequests", leagueId] });
       qc.invalidateQueries({ queryKey: ["leagueMembers", leagueId] });
+      qc.invalidateQueries({ queryKey: ["renewal", leagueId] });
     },
   });
 }
@@ -249,9 +319,10 @@ export interface RosterMember {
 }
 
 export function useRoster(leagueId: string) {
+  const season = useSeason();
   return useQuery<RosterMember[]>({
-    queryKey: ["roster", leagueId],
-    queryFn: () => api.get(`/leagues/${leagueId}/roster`).then((r) => r.data),
+    queryKey: ["roster", leagueId, season],
+    queryFn: () => api.get(`/leagues/${leagueId}/roster`, { params: { season } }).then((r) => r.data),
     enabled: !!leagueId,
   });
 }

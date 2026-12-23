@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { SortButton, type SortDir } from "../SortButton";
 import { GolferAvatar } from "../GolferAvatar";
+import { useLeagueLink } from "../../hooks/useLeague";
 import { CARD, FOCUS } from "../../styles";
 import { fmtTournamentName, formatDates, formatPoints, pickFinish, tournamentNote } from "../../utils";
 import type { LeagueTournamentOut, Pick, League, MyPlayoffPodOut, PlayoffTournamentPickOut } from "../../api/endpoints";
@@ -78,6 +79,7 @@ export function PicksTable({
   otherMemberPlayoffMap,
   myPod,
 }: PicksTableProps) {
+  const link = useLeagueLink(leagueId);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("default");
   const [sortField, setSortField] = useState<SortField>("date");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
@@ -222,9 +224,9 @@ export function PicksTable({
               )
             : describePick(tournament, pick);
           const href = started || (!isPlayoff && tournament.id === nextTournament?.id && hasTeeTimesForNext)
-            ? `/leagues/${leagueId}/tournaments/${tournament.id}`
+            ? link(`/tournaments/${tournament.id}`)
             : isPlayoff && (playoffPicksByTournamentId.has(tournament.id) || (isActiveRound && myPod?.is_in_playoffs))
-            ? `/leagues/${leagueId}/standings?view=bracket`
+            ? link("/standings?view=bracket")
             : null;
 
           const note = [tournamentNote(tournament.status, tournament.effective_multiplier), isPlayoff && "Playoff"].filter(Boolean).join(", ");

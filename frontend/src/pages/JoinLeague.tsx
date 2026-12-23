@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useAuthStore } from "../store/authStore";
-import { useJoinByCode, useJoinPreview, useCancelMyRequest, useMyLeagues, useMyRequests } from "../hooks/useLeague";
+import { useJoinByCode, useJoinPreview, useCancelMyRequest, useAtLeagueCap } from "../hooks/useLeague";
 import { AuthCard, AuthError } from "../components/AuthCard";
 import { Spinner } from "../components/Spinner";
 import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, TEXT_LINK } from "../styles";
@@ -56,13 +56,11 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   const { data: preview, isLoading, error, refetch } = useJoinPreview(inviteCode);
   const joinByCode = useJoinByCode();
   const cancelRequest = useCancelMyRequest();
-  const { data: leagues } = useMyLeagues();
-  const { data: pendingRequests } = useMyRequests();
   const [submitted, setSubmitted] = useState(false);
   const [joinError, setJoinError] = useState("");
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
 
-  const atLeagueCap = !!leagues && (leagues.length + (pendingRequests?.length ?? 0)) >= 5;
+  const atLeagueCap = useAtLeagueCap();
 
   if (isLoading) {
     return (
@@ -97,6 +95,16 @@ function JoinLeagueForm({ inviteCode }: { inviteCode: string }) {
   if (!preview.accepting_requests && preview.user_status === null) {
     return (
       <AuthCard tone="redo" title={`${preview.name} isn't taking new members`} intro="Ask the league manager if you think you should be in.">
+        <Link to="/leagues" className={`${BUTTON} w-full`}>
+          Go to My Leagues
+        </Link>
+      </AuthCard>
+    );
+  }
+
+  if (preview.finished_season && preview.user_status === null) {
+    return (
+      <AuthCard tone="redo" title={`${preview.name} is between seasons`} intro={`The ${preview.finished_season} season is over. This link will work again once the manager starts the next one.`}>
         <Link to="/leagues" className={`${BUTTON} w-full`}>
           Go to My Leagues
         </Link>

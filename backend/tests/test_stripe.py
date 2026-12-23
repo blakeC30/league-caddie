@@ -1151,6 +1151,7 @@ class TestHandleCheckoutCompleteUpgradeRenew:
         session["id"] = "cs_upgrade_pro"
         session["payment_intent"] = "pi_upgrade_pro"
         session["amount_total"] = 10000  # prorated charge
+        session["metadata"]["is_upgrade"] = "true"
 
         _handle_checkout_complete(session, db)
 

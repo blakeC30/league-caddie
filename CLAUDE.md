@@ -32,6 +32,20 @@ When a member **leaves or is removed** during a season with an active playoff co
 - Their pending picks and preference lists are deleted so all their draft slots score as no-picks.
 - Completed rounds (already scored and advanced) are not touched — prior-round history is permanent.
 
+### Seasons
+
+A league is permanent and plays one season per calendar year. A tournament belongs to the season of the year it starts in.
+
+- **A season is over** once the Tour Championship has been played and every result on the league's schedule, playoffs included, is final. If a result never arrives, it is over 14 days after the Tour Championship.
+- **Finished seasons don't change.** Who played and the no-pick penalty are recorded when the season is over. Leaving, being removed or changing the penalty after that affects only the next season.
+- **Starting the next season** is up to a manager, and costs the full plan price each year (admin leagues are free). It opens when the season is over and next year's schedule is published. Keeping the current plan is one button, then a confirmation. A plan too small for the current members can't be chosen until some are removed.
+- **What carries over:** members, settings, playoff settings and multipliers. Points and used golfers start over. The schedule starts as every tournament still to come, one a week.
+- **Looking back is free for good**, also for people who have since left, but only at seasons they played.
+- **Between seasons** nobody can join, and the league doesn't count toward a member's 5-league limit.
+- **New leagues** are sold for the season that still has tournaments to play. If none is published, nothing is sold.
+- **Two payments for one season:** the first plan is kept, and the second shows up in the platform admin's webhook failures to be refunded by hand.
+- A league always has a manager: the only one can't leave or step down while others are in it.
+
 ## Tech Stack
 
 ### Frontend

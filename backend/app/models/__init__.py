@@ -27,7 +27,7 @@ from app.models.playoff import (
     PlayoffPodMember,
     PlayoffRound,
 )
-from app.models.season import Season
+from app.models.season import Season, SeasonMember
 from app.models.tournament import (
     Tournament,
     TournamentEntry,
@@ -46,6 +46,7 @@ __all__ = [
     "LeagueMemberRole",
     "LeagueMemberStatus",
     "Season",
+    "SeasonMember",
     "Golfer",
     "Tournament",
     "TournamentEntry",

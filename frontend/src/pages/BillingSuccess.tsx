@@ -3,10 +3,11 @@
  *
  * Route: /billing/success (public, outside Layout wrapper)
  *
- * Reads ?session_id and ?league_id from the URL.
+ * Reads ?session_id and ?league_id from the URL, plus ?new=1 for a new league or ?season=YEAR
+ * when an existing league paid for its next season.
  * Invalidates the leaguePurchase cache so league pages reflect the new paid status.
  *
- * If localStorage contains "pendingLeagueSchedule" (set by CreateLeague before
+ * For a new league, if localStorage contains "pendingLeagueSchedule" (set by CreateLeague before
  * redirecting to Stripe), this page saves it via leaguesApi.updateTournaments.
  *
  * League-readiness check (up to 10 attempts, 2s between each):
@@ -60,14 +61,16 @@ function isRetryableStatus(status: number | undefined): boolean {
  * database. Returns the league when it is ready, null if all attempts fail.
  *
  * The Stripe webhook creates the League, Season, LeagueMember, and
- * LeaguePurchase rows atomically, but fires asynchronously after the Stripe
+ * LeaguePurchase rows atomically (or starts the next season of an existing league), but fires asynchronously after the Stripe
  * redirect — this polling loop bridges that gap.
  */
-async function waitForLeagueReady(leagueId: string): Promise<League | null> {
+async function waitForLeagueReady(leagueId: string, season: number): Promise<League | null> {
   const maxAttempts = 10; // 10 × 2 s = 20 s maximum wait
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      return await leaguesApi.get(leagueId);
+      const league = await leaguesApi.get(leagueId);
+      if ((league.season_year ?? 0) >= season) return league;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (isRetryableStatus(status) && attempt < maxAttempts - 1) {
@@ -125,6 +128,8 @@ async function savePendingSchedule(leagueId: string): Promise<boolean> {
 export function BillingSuccess() {
   const [searchParams] = useSearchParams();
   const leagueId = searchParams.get("league_id");
+  const isNew = searchParams.get("new") === "1";
+  const season = Number(searchParams.get("season"));
   const queryClient = useQueryClient();
   const [scheduleWarning, setScheduleWarning] = useState(false);
 
@@ -146,20 +151,13 @@ export function BillingSuccess() {
     if (!leagueId || attempted.current) return;
     attempted.current = true;
 
-    // Invalidate the purchase cache so league pages reflect paid status.
-    queryClient.invalidateQueries({ queryKey: ["leaguePurchase", leagueId] });
-    queryClient.invalidateQueries({ queryKey: ["purchaseEvents", leagueId] });
-
     // Poll until the Stripe webhook has created the league. On success, warm the
     // React Query cache for all league-related keys so the league page renders
     // correctly without a round-trip on first load.
-    waitForLeagueReady(leagueId).then((ready) => {
+    waitForLeagueReady(leagueId, season).then((ready) => {
       if (ready) {
         setLeague(ready);
-        queryClient.invalidateQueries({ queryKey: ["league", leagueId] });
-        queryClient.invalidateQueries({ queryKey: ["leagueMembers", leagueId] });
-        queryClient.invalidateQueries({ queryKey: ["myLeagues"] });
-        queryClient.invalidateQueries({ queryKey: ["leagueSummaries"] });
+        queryClient.invalidateQueries();
       } else {
         setReadinessError(true);
       }
@@ -167,10 +165,13 @@ export function BillingSuccess() {
 
     // Save the schedule in parallel — it has its own retry loop for 404/402
     // and will succeed once the webhook fires.
-    savePendingSchedule(leagueId).then((ok) => {
-      if (!ok) setScheduleWarning(true);
-    });
-  }, [leagueId, queryClient]);
+    // An existing league keeps the schedule it has.
+    if (isNew) {
+      savePendingSchedule(leagueId).then((ok) => {
+        if (!ok) setScheduleWarning(true);
+      });
+    }
+  }, [leagueId, isNew, season, queryClient]);
 
   // Without a league_id there is nothing to wait for or link to.
   if (!leagueId) {
@@ -197,14 +198,14 @@ export function BillingSuccess() {
   return (
     <AuthCard
       tone={readinessError ? "redo" : "go"}
-      title={readinessError ? "Your league isn't ready yet" : league ? "Your league is ready" : "Payment received"}
+      title={readinessError ? season ? "Your season isn't ready yet" : "Your league isn't ready yet" : league ? season ? `Your ${season} season is ready` : "Your league is ready" : "Payment received"}
       intro={
         <span role="status">
           {readinessError
             ? "Your payment went through."
             : league
-            ? "Send your friends the invite link and they can join for free."
-            : "We're setting up your league. Keep this page open."}
+            ? season ? "Everyone in your league is in it already. Look over the schedule before the first tournament." : "Send your friends the invite link and they can join for free."
+            : season ? "We're setting up your season. Keep this page open." : "We're setting up your league. Keep this page open."}
         </span>
       }
     >
@@ -234,6 +235,15 @@ export function BillingSuccess() {
           </a>
           .
         </p>
+      ) : league && season ? (
+        <div className="space-y-3">
+          <Link to={`/leagues/${leagueId}/manage`} className={`${BUTTON} w-full`}>
+            Check the schedule
+          </Link>
+          <Link to={`/leagues/${leagueId}`} className={`${BUTTON_SECONDARY} w-full`}>
+            Go to league
+          </Link>
+        </div>
       ) : league ? (
         <>
           <p className="text-sm text-gray-900 break-all">{inviteUrl}</p>

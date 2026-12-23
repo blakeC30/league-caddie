@@ -16,6 +16,8 @@ export interface LeaguePlanSectionProps {
   pricingTiers: PricingTier[] | undefined;
   pricingFailed: boolean;
   purchaseEvents: LeaguePurchaseEvent[];
+  /** There is nothing left to upgrade. The next season has its own plan. */
+  seasonOver: boolean;
   onConfirm: (modal: ConfirmModalState) => void;
 }
 
@@ -26,6 +28,7 @@ export function LeaguePlanSection({
   pricingTiers,
   pricingFailed,
   purchaseEvents,
+  seasonOver,
   onConfirm,
 }: LeaguePlanSectionProps) {
   const [billingLoading, setBillingLoading] = useState(false);
@@ -38,7 +41,7 @@ export function LeaguePlanSection({
     setCheckoutError("");
     setBillingLoading(true);
     try {
-      const { url } = await stripeApi.createCheckoutSession(leagueId, tier, upgrade);
+      const { url } = await stripeApi.createCheckoutSession(leagueId, tier, upgrade ? "upgrade" : undefined);
       window.location.href = url;
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
@@ -64,8 +67,8 @@ export function LeaguePlanSection({
   return (
     <section className={`${CARD} space-y-4`}>
       <div className="flex items-center justify-between gap-4">
-        <h2 className={SECTION_TITLE}>League plan</h2>
-        {purchase?.paid_at && purchase.tier !== "elite" && (
+        <h2 className={SECTION_TITLE}>{purchase ? `League plan, ${purchase.season_year} season` : "League plan"}</h2>
+        {purchase?.paid_at && !seasonOver && purchase.tier !== "elite" && (
           <button
             type="button"
             onClick={() => { setBillingEditing(!billingEditing); setUpgradeSelectedTier(""); }}
@@ -174,7 +177,7 @@ export function LeaguePlanSection({
                   <tbody className="divide-y divide-gray-200 text-gray-600">
                     {purchaseEvents.map((event) => (
                       <tr key={event.id}>
-                        <td className="py-3.5 font-medium text-gray-900">{event.event_type === "upgrade" ? "Upgrade" : "Purchase"}</td>
+                        <td className="py-3.5 font-medium text-gray-900">{event.event_type === "upgrade" ? "Upgrade" : event.event_type === "duplicate" ? "Paid twice, refund due" : "Purchase"}</td>
                         <td className="py-3.5">{tierName(event.tier)}</td>
                         <td className="py-3.5 whitespace-nowrap">
                           {new Date(event.paid_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}

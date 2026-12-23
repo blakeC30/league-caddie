@@ -26,9 +26,12 @@ from app.database import get_db
 from app.dependencies import (
     get_active_season,
     get_current_user,
+    get_viewed_season,
     require_active_purchase,
     require_league_manager,
     require_league_member,
+    require_open_season,
+    require_season_viewer,
 )
 from app.limiter import limiter
 from app.models import (
@@ -51,6 +54,7 @@ from app.schemas.pick import PickCreate, PickOut, PickUpdate
 from app.services.picks import all_r1_teed_off as _all_r1_teed_off
 from app.services.picks import validate_new_pick, validate_pick_change
 from app.services.scoring import invalidate_standings_cache
+from app.services.seasons import in_season, season_members
 
 # ---------------------------------------------------------------------------
 # Response schemas for the tournament picks summary endpoint
@@ -243,9 +247,9 @@ def get_member_pick_context(
 
 @router.get("/mine", response_model=list[PickOut])
 def get_my_picks(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -266,9 +270,9 @@ def get_my_picks(
 
 @router.get("", response_model=list[PickOut])
 def get_all_picks(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
     user_id: uuid.UUID | None = None,
 ):
@@ -324,7 +328,7 @@ def get_all_picks(
 @router.get("/tournament/{tournament_id}", response_model=TournamentPicksSummary)
 def get_tournament_picks_summary(
     tournament_id: uuid.UUID,
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
     db: Session = Depends(get_db),
 ):
@@ -354,17 +358,15 @@ def get_tournament_picks_summary(
     ):
         raise HTTPException(403, "Picks are revealed once all golfers have teed off")
 
+    season = (
+        db.query(Season).filter_by(league_id=league.id, year=tournament.start_date.year).first()
+    )
+    members = season_members(db, season) if season else []
+
     picks = (
         db.query(Pick)
         .filter_by(league_id=league.id, tournament_id=tournament_id)
         .options(joinedload(Pick.golfer), joinedload(Pick.user), joinedload(Pick.entry))
-        .all()
-    )
-
-    members = (
-        db.query(LeagueMember)
-        .filter_by(league_id=league.id, status=LeagueMemberStatus.APPROVED.value)
-        .options(joinedload(LeagueMember.user))
         .all()
     )
 
@@ -511,7 +513,7 @@ def admin_override_pick(
     body: AdminPickOverride,
     league_and_manager: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """
@@ -581,6 +583,7 @@ def admin_override_pick(
         .join(LeagueTournament, LeagueTournament.tournament_id == Tournament.id)
         .filter(
             LeagueTournament.league_id == league.id,
+            in_season(season),
             Tournament.id.notin_(playoff_tournament_ids) if playoff_tournament_ids else True,
         )
         .order_by(Tournament.start_date.desc())

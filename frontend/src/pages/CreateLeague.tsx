@@ -16,6 +16,7 @@ import { useAppConfig } from "../hooks/useAppConfig";
 import { useAuthStore } from "../store/authStore";
 import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier } from "../utils";
 import { LoadError } from "../components/LoadError";
+import { PlanPicker } from "../components/PlanPicker";
 import { MultiplierPicker } from "../components/manage/MultiplierPicker";
 import { SkeletonBlock, TournamentListSkeleton } from "../components/Skeleton";
 import { BUTTON, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TEXT_LINK } from "../styles";
@@ -26,7 +27,8 @@ const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 export function CreateLeague() {
   const navigate = useNavigate();
-  const { data: appConfig } = useAppConfig();
+  const { data: appConfig, isError: configError, refetch: refetchConfig } = useAppConfig();
+  const seasonYear = appConfig?.season_on_sale;
   const user = useAuthStore((s) => s.user);
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function CreateLeague() {
   const [error, setError] = useState("");
 
   const { data: pricingTiers = [], isLoading: pricingLoading, refetch: refetchPricing } = useStripePricing();
-  const { data: allTournaments, isError: scheduleError, refetch: refetchSchedule } = useTournaments();
+  const { data: allTournaments, isError: scheduleError, refetch: refetchSchedule } = useTournaments(undefined, seasonYear ?? null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [multipliers, setMultipliers] = useState<Record<string, number>>({});
   const initializedRef = useRef(false);
@@ -90,7 +92,7 @@ export function CreateLeague() {
   const blocker =
     !name.trim() ? "Give your league a name to continue."
     : needsPlan && !plan ? (pricingLoading ? "Loading plans…" : "Choose a plan to continue.")
-    : !allTournaments ? (scheduleError ? "Load the schedule to continue." : "Loading the schedule…")
+    : !allTournaments ? (scheduleError || configError ? "Load the schedule to continue." : "Loading the schedule…")
     : selectedIds.size === 0 ? "Select at least one tournament to continue."
     : hasConflicts ? "Keep one tournament in each highlighted week to continue."
     : null;
@@ -141,11 +143,27 @@ export function CreateLeague() {
     return <Navigate to="/leagues" replace />;
   }
 
+  if (seasonYear === null) {
+    return (
+      <div className="space-y-6 max-w-2xl mx-auto">
+        <h1 className={PAGE_TITLE}>Start a league</h1>
+        <div className={`${CARD} space-y-4`}>
+          <div className="space-y-1">
+            <h2 className={SECTION_TITLE}>Next season’s schedule isn’t out yet</h2>
+            <p className="text-sm text-gray-600">You can start a league here as soon as it is.</p>
+          </div>
+          <Link to="/leagues" className={BUTTON_SECONDARY}>Go to My Leagues</Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
       <div className="space-y-2">
         <h1 className={PAGE_TITLE}>Start a league</h1>
         <p className="text-sm text-gray-600">
+          {seasonYear && `Your league will play the ${seasonYear} season. `}
           {needsPlan ? "Name it, choose a plan and set the schedule." : "Name it and set the schedule."} You can change most of this later.
         </p>
       </div>
@@ -183,33 +201,7 @@ export function CreateLeague() {
                 <button type="button" onClick={() => refetchPricing()} className={TEXT_LINK}>Try again</button>
               </div>
             ) : (
-              <div role="radiogroup" aria-labelledby="plan-title" className="space-y-2">
-                {pricingTiers.map((tier) => (
-                  <label
-                    key={tier.tier}
-                    className={`flex items-center gap-2 sm:gap-3 rounded-lg border px-3 sm:px-4 py-3 cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-green-800 ${
-                      selectedTier === tier.tier ? "border-green-800 ring-1 ring-green-800" : "border-gray-300 hover:border-gray-500"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="plan"
-                      value={tier.tier}
-                      checked={selectedTier === tier.tier}
-                      onChange={() => setSelectedTier(tier.tier)}
-                      className="h-4 w-4 shrink-0 accent-green-800 outline-none"
-                    />
-                    <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-semibold text-gray-900 capitalize">{tier.tier}</span>
-                      <span className="block text-sm text-gray-600">Up to {tier.member_limit.toLocaleString()} members</span>
-                    </span>
-                    <span className="text-right tabular-nums">
-                      <span className="block font-display text-lg font-bold leading-tight text-gray-900">{dollars(tier.amount_cents)}</span>
-                      <span className="block text-sm text-gray-600">as low as {dollars(tier.amount_cents / tier.member_limit)} each</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
+              <PlanPicker tiers={pricingTiers} selected={selectedTier} onSelect={setSelectedTier} labelledBy="plan-title" />
             )}
           </section>
         )}
@@ -264,8 +256,8 @@ export function CreateLeague() {
             </p>
           )}
 
-          {scheduleError ? (
-            <LoadError what="the schedule" onRetry={refetchSchedule} />
+          {scheduleError || configError ? (
+            <LoadError what="the schedule" onRetry={configError ? refetchConfig : refetchSchedule} />
           ) : !allTournaments ? (
             <TournamentListSkeleton />
           ) : !scheduleOpen && !hasConflicts ? (
@@ -340,7 +332,7 @@ export function CreateLeague() {
           {needsPlan && plan && (
             <p className="text-sm text-gray-600">
               <span className="font-semibold text-gray-900">
-                <span className="capitalize">{plan.tier}</span> plan, {dollars(plan.amount_cents)} for the season.
+                <span className="capitalize">{plan.tier}</span> plan, {dollars(plan.amount_cents)} for the {seasonYear} season.
               </span>{" "}
               Tax may be added at checkout.
             </p>

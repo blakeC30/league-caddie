@@ -19,12 +19,14 @@ logging.basicConfig(
     format="%(levelname)-8s %(name)s: %(message)s",
 )
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import Depends, FastAPI  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from slowapi import _rate_limit_exceeded_handler  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
 from app.config import settings  # noqa: E402
+from app.database import get_db  # noqa: E402
 from app.limiter import limiter  # noqa: E402
 from app.routers import (  # noqa: E402
     admin,
@@ -38,6 +40,7 @@ from app.routers import (  # noqa: E402
     tournaments,
     users,
 )
+from app.services.seasons import season_on_sale  # noqa: E402
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +131,7 @@ def health():
 
 
 @app.get("/api/v1/config")
-def public_config():
+def public_config(db: Session = Depends(get_db)):
     """Public feature-flag endpoint consumed by the frontend on load.
 
     Returns platform-level flags that affect UI availability without
@@ -136,4 +139,6 @@ def public_config():
     """
     return {
         "league_creation_restricted": settings.LEAGUE_CREATION_RESTRICTED,
+        # The year a new league would play. Null while next season's schedule isn't out.
+        "season_on_sale": season_on_sale(db),
     }
