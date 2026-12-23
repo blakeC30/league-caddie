@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { LeagueTournamentOut, PlayoffConfigOut, Tournament } from "../../api/endpoints";
 import { useUpdateLeagueTournaments } from "../../hooks/useLeague";
-import { BUTTON, BUTTON_SECONDARY, CARD, SECTION_TITLE, SECTION_LINK } from "../../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, GROUP, SECTION_LINK, SECTION_TITLE } from "../../styles";
 import { fmtTournamentName, formatDate, isoWeekKey, suggestedMultiplier, tournamentNote } from "../../utils";
 import { TournamentListSkeleton } from "../Skeleton";
 import { REQUIRED_ROUNDS } from "./constants";
@@ -188,10 +188,10 @@ export function TournamentScheduleSection({
 
               return (
                 <div key={month}>
-                  <h3 className="mb-1 text-sm font-semibold text-gray-900">
+                  <h3 className="mb-2 text-sm font-semibold text-gray-900">
                     {new Date(month + "-15").toLocaleString("default", { month: "long", year: "numeric" })}
                   </h3>
-                  <ul className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
+                  <ul className={`${GROUP} overflow-hidden`}>
                     {weekEntries.map(([weekKey, weekTournaments]) => {
                       const selectedInWeek = weekTournaments.filter((t) => selectedIds.has(t.id));
                       const hasWeekConflict = selectedInWeek.length > 1;
@@ -219,7 +219,7 @@ export function TournamentScheduleSection({
                             return (
                               <li
                                 key={t.id}
-                                className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${scheduleEditing ? "px-2 py-1.5" : "py-3.5"} ${
+                                className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${scheduleEditing ? "px-4 py-1.5" : "px-4 py-3.5"} ${
                                   hasWeekConflict && checked ? "bg-stone-100" : ""
                                 }`}
                               >
@@ -252,7 +252,7 @@ export function TournamentScheduleSection({
                             );
                           })}
                           {hasWeekConflict && (
-                            <li className="px-2 py-3.5 bg-stone-100 text-gray-900">
+                            <li className="px-4 py-3.5 bg-stone-100 text-gray-900">
                               <strong>Only one tournament a week can count.</strong> Uncheck {fmtTournamentName(selectedInWeek[0].name)} or{" "}
                               {fmtTournamentName(selectedInWeek[1].name)}.
                             </li>

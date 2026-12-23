@@ -16,7 +16,7 @@ export function DangerZoneSection({ league, leagueId }: DangerZoneSectionProps) 
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   return (
-    <section className={`${CARD} space-y-4`}>
+    <section className={`${CARD} border-red-300! space-y-4`}>
       <h2 className={SECTION_TITLE}>Delete league</h2>
       <p className="text-sm text-gray-600">This deletes the members, picks and standings for good.</p>
 

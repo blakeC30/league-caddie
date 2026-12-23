@@ -5,7 +5,7 @@ import {
   useDenyRequest,
   useUpdateLeague,
 } from "../../hooks/useLeague";
-import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, SECTION_TITLE } from "../../styles";
+import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, GROUP, SECTION_TITLE } from "../../styles";
 import { LoadError } from "../LoadError";
 import type { ConfirmModalState } from "./shared";
 
@@ -35,7 +35,7 @@ export function JoinRequestsSection({
 
   return (
     <section className={`${CARD} space-y-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h2 className={SECTION_TITLE}>
           Join requests{!!pendingRequests?.length && ` (${pendingRequests.length})`}
         </h2>
@@ -65,10 +65,10 @@ export function JoinRequestsSection({
       ) : pendingRequests.length === 0 ? (
         !league?.auto_accept_requests && <p className="text-sm text-gray-600">Nobody is waiting to join.</p>
       ) : (
-        <ul className="[&>:last-child]:pb-0 border-t border-gray-200 divide-y divide-gray-200">
+        <ul className={GROUP}>
           {pendingRequests.map((r) => (
-            <li key={r.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
-              <div className="flex-1 basis-32 min-w-0">
+            <li key={r.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+              <div className="flex-1 basis-28 min-w-0">
                 <p className="text-sm font-semibold text-gray-900 break-words">{r.user.display_name}</p>
                 <p className="text-sm text-gray-600 break-words">{r.user.email}</p>
               </div>
@@ -94,7 +94,7 @@ export function JoinRequestsSection({
                     });
                   }}
                   disabled={approveRequest.isPending}
-                  className={BUTTON}
+                  className={`${BUTTON} max-sm:px-3`}
                 >
                   Approve
                 </button>
@@ -111,7 +111,7 @@ export function JoinRequestsSection({
                     });
                   }}
                   disabled={denyRequest.isPending}
-                  className={BUTTON_DANGER}
+                  className={`${BUTTON_DANGER} max-sm:px-3`}
                 >
                   Deny
                 </button>

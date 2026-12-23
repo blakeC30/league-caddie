@@ -28,6 +28,8 @@ export const MENU = "bg-white border border-gray-200 rounded-xl shadow-lg overfl
 export const MENU_ITEM = `w-full min-h-11 px-4 py-2 flex items-center justify-between gap-3 text-left text-sm transition-colors ${FOCUS_INSET}`;
 
 export const CARD = "bg-white border border-gray-200 rounded-xl p-5 sm:p-6";
+/** Gray box that groups rows inside a card on the Manage page. Rows add `px-4 py-3.5`. */
+export const GROUP = "bg-gray-50 border border-gray-200 rounded-lg divide-y divide-gray-200 text-sm";
 /**
  * The member's own row, or their golfer's, in any table or list. The left line is an inset shadow so nothing
  * shifts. Safari doesn't draw shadows on a <tr>, so the first cell has it too. The 1px shadows cover

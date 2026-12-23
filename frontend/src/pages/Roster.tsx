@@ -9,9 +9,8 @@ import { ClearableInput } from "../components/ClearableInput";
 import { LoadError } from "../components/LoadError";
 import { PlanRequired } from "../components/PlanRequired";
 import { useRoster, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
-import { useAuthStore } from "../store/authStore";
 import { RosterSkeleton } from "../components/Skeleton";
-import { BUTTON_SECONDARY, CARD, PAGE_TITLE, ROW_MINE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+import { BUTTON_SECONDARY, CARD, PAGE_TITLE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
 
 const TD = "py-3.5";
 
@@ -21,7 +20,6 @@ export function Roster() {
   const { leagueId } = useParams<{ leagueId: string }>();
   const { data: roster, isLoading, isError, refetch } = useRoster(leagueId!);
   const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
-  const currentUser = useAuthStore((s) => s.user);
   const isManager = useIsManager(leagueId!);
   const showEmails = isManager && roster?.some((m) => m.email != null);
   const [search, setSearch] = useState("");
@@ -39,10 +37,8 @@ export function Roster() {
   const sorted = useMemo(
     () =>
       roster
-        ? [...roster].sort(
-            (a, b) =>
-              Number(b.role === "manager") - Number(a.role === "manager") ||
-              a.display_name.trim().localeCompare(b.display_name.trim(), undefined, { sensitivity: "base" }),
+        ? [...roster].sort((a, b) =>
+            a.display_name.trim().localeCompare(b.display_name.trim(), undefined, { sensitivity: "base" }),
           )
         : [],
     [roster],
@@ -70,22 +66,6 @@ export function Roster() {
   if (isLoading) {
     return <RosterSkeleton />;
   }
-
-  // Phones get a list and wider screens a table, from the same text.
-  const rows = paginated.map((m) => ({
-    id: m.user_id,
-    isMe: m.user_id === currentUser?.id,
-    name: (
-      <>
-        {m.display_name}
-        {m.user_id === currentUser?.id && <span className="sr-only"> (you)</span>}
-        {m.role === "manager" && <span className="ml-2 font-medium text-green-800">Manager</span>}
-      </>
-    ),
-    realName: `${m.first_name} ${m.last_name}`.trim(),
-    joined: m.joined_at && new Date(m.joined_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-    email: showEmails ? m.email : null,
-  }));
 
   return (
     <div className="space-y-6">
@@ -127,36 +107,32 @@ export function Roster() {
       ) : filtered.length === 0 ? (
         <p className="text-sm text-gray-600 break-words">No members match "{search}".</p>
       ) : (
-        <>
-          <ul className="sm:hidden bg-white border border-gray-200 rounded-xl overflow-hidden divide-y divide-gray-200 text-sm">
-            {rows.map((m) => (
-              <li key={m.id} className={`px-4 py-3.5 ${m.isMe ? ROW_MINE : ""}`}>
-                <p className={`break-words text-gray-900 ${m.isMe ? "font-bold" : "font-medium"}`}>{m.name}</p>
-                <p className="flex flex-wrap gap-x-3 text-gray-600">
-                  {m.realName && <span className="min-w-0 break-words">{m.realName}</span>}
-                  {m.email && <span className="min-w-0 break-words">{m.email}</span>}
-                  {m.joined && <span>Joined {m.joined}</span>}
-                </p>
-              </li>
-            ))}
-          </ul>
-
-          <div className="max-sm:hidden bg-white border border-gray-200 rounded-xl overflow-x-auto">
-            <table className={TABLE}>
+        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          {/* Phones scroll the table sideways */}
+          <div className="overflow-x-auto">
+            <table className={`${TABLE} min-w-[600px]`}>
               <thead className={TABLE_HEAD}>
                 <tr>
                   <th className="text-left">Display name</th>
-                  <th className="text-left">Name</th>
+                  <th className="text-left">First name</th>
+                  <th className="text-left">Last name</th>
+                  <th className="text-left">Role</th>
                   <th className="text-left">Joined</th>
                   {showEmails && <th className="text-left">Email</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {rows.map((m) => (
-                  <tr key={m.id} className={m.isMe ? ROW_MINE : ""}>
-                    <td className={`${TD} text-gray-900 break-words ${m.isMe ? "font-bold" : "font-medium"}`}>{m.name}</td>
-                    <td className={`${TD} text-gray-600 break-words`}>{m.realName || "—"}</td>
-                    <td className={`${TD} text-gray-600 whitespace-nowrap`}>{m.joined || "—"}</td>
+                {paginated.map((m) => (
+                  <tr key={m.user_id} className="even:bg-gray-50">
+                    <td className={`${TD} font-medium text-gray-900`}>{m.display_name}</td>
+                    <td className={`${TD} text-gray-700`}>{m.first_name || "—"}</td>
+                    <td className={`${TD} text-gray-700`}>{m.last_name || "—"}</td>
+                    <td className={`${TD} ${m.role === "manager" ? "font-semibold text-green-800" : "text-gray-600"}`}>
+                      {m.role === "manager" ? "Manager" : "Member"}
+                    </td>
+                    <td className={`${TD} text-gray-600 whitespace-nowrap`}>
+                      {m.joined_at ? new Date(m.joined_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                    </td>
                     {showEmails && <td className={`${TD} text-gray-600 whitespace-nowrap`}>{m.email}</td>}
                   </tr>
                 ))}
@@ -165,7 +141,7 @@ export function Roster() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between sm:justify-center gap-4">
+            <div className="flex items-center justify-between sm:justify-center gap-4 border-t border-gray-200 bg-gray-50 px-3 sm:px-5 py-3">
               <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className={BUTTON_SECONDARY}>
                 Previous
               </button>
@@ -177,7 +153,7 @@ export function Roster() {
               </button>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

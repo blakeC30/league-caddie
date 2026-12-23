@@ -131,7 +131,7 @@ export function RosterSkeleton() {
     <div className="space-y-6">
       <SkeletonBlock className="h-7 sm:h-9 w-32" />
       <SkeletonBlock className="h-11 w-full sm:w-72" />
-      <SkeletonTable cols={["w-28", "w-20", "w-20"]} row="h-25 sm:h-13" rows={8} />
+      <SkeletonTable cols={["w-28", "w-20", "w-20"]} row="h-13" rows={8} />
     </div>
   );
 }
@@ -211,13 +211,7 @@ export function TournamentListSkeleton() {
 
 /** Skeleton for the member list (ManageLeague members section). */
 export function MembersListSkeleton() {
-  return (
-    <div className="space-y-5">
-      {Array.from({ length: 5 }, (_, i) => (
-        <SkeletonBlock key={i} className="h-10 w-48" />
-      ))}
-    </div>
-  );
+  return <SkeletonTable cols={["w-28", "w-20", "w-20"]} row="h-13" rows={5} />;
 }
 
 /** Skeleton for the MyPicks page: header + season total with its figures + list of picks. */

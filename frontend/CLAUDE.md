@@ -43,7 +43,7 @@ src/
 │   ├── PlayoffBracket.tsx  # Bracket, champion board and match window (rankings are made in MakePick)
 │   ├── TournamentDetail.tsx # Tournament leaderboard with per-round data, pick distribution chart
 │   ├── JoinLeague.tsx      # Invite-link landing page (auth gate + confirm form)
-│   ├── Roster.tsx          # League member roster — display name, first/last name, email, join date
+│   ├── Roster.tsx          # League member roster — striped table (scrolls sideways on phones): display name, first name, last name, role, join date, email (manager)
 │   ├── Settings.tsx        # User account settings — display name, first/last name, league membership
 │   ├── BillingSuccess.tsx  # Post-Stripe success page — standalone (no Layout), reads ?session_id & ?league_id
 │   ├── BillingCanceled.tsx # Post-Stripe cancel page — standalone (no Layout), reads ?league_id
@@ -229,7 +229,7 @@ Always use these exact key shapes — mismatches cause stale data:
 - **Golfer photos** (`GolferAvatar`) are always in a circle, centered, never a cut-out on an edge. A large one is only for the pick in that tournament, with the golfer's name in the text. Best pick is an ordinary stat with no photo or color.
 - **Course art** (`CourseArt`) belongs to the landing page only, not app pages or sign in. Don't replace it with another illustration.
 - **No badges, chips or pills.** Live and multipliers are plain text from `tournamentNote`: "Live, 1.5× points".
-- **Fewer boxes**: don't nest cards or wrap every stat in its own tile. Use a plain row, a divider or a table first.
+- **Fewer boxes**: don't nest cards or wrap every stat in its own tile. Use a plain row, a divider or a table first. The Manage page is the exception: its settings, schedule and other rows sit in a gray `GROUP` box, so a long page of forms is easier to scan.
 - **Icons only when they carry meaning** (status, close, menu). No icon badges beside headings, no emoji.
 - **Empty states**: a short heading, one sentence, and the next action if there is one. Left aligned in a normal card, no large icon.
 - **Copy**: say what it is or what to do, in plain words. No hype.

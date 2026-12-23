@@ -6,7 +6,7 @@ import {
   useRevisePlayoffPick,
   useAdminCreatePlayoffPick,
 } from "../../hooks/usePlayoff";
-import { BUTTON, BUTTON_SECONDARY, CARD, SECTION_TITLE, SECTION_LINK } from "../../styles";
+import { BUTTON, BUTTON_SECONDARY, CARD, GROUP, SECTION_LINK, SECTION_TITLE } from "../../styles";
 import { fmtTournamentName } from "../../utils";
 import { choiceClass, REQUIRED_ROUNDS } from "./constants";
 import { DropdownSelect, type ConfirmModalState } from "./shared";
@@ -282,7 +282,7 @@ export function PlayoffConfigSection({
   const beforeStart = !playoffConfig || playoffConfig.status === "pending";
   const saving = createPlayoffConfig.isPending || updatePlayoffConfig.isPending;
   const alreadyOn = (playoffConfig?.playoff_size ?? 0) > 0;
-  const row = `flex gap-2 sm:gap-4 py-3.5 ${playoffEditing ? "flex-col sm:flex-row" : "justify-between sm:justify-start"}`;
+  const row = `flex gap-2 sm:gap-4 px-4 py-3.5 ${playoffEditing ? "flex-col sm:flex-row" : "justify-between sm:justify-start"}`;
   const savingPick = revisePlayoffPick.isPending || adminCreatePlayoffPick.isPending;
 
   return (
@@ -322,7 +322,7 @@ export function PlayoffConfigSection({
           <p className="text-sm text-gray-900">No playoffs set up. The highest season total wins.</p>
         )
       ) : (
-        <div className="[&>:last-child]:pb-0 border-t border-gray-200 divide-y divide-gray-200 text-sm">
+        <div className={GROUP}>
           {/* Playoff size */}
           <div className={row}>
             <span className="text-gray-600 sm:w-52 shrink-0">Members in the playoffs</span>

@@ -251,7 +251,8 @@ export function PicksTable({
               <div className="shrink-0 text-right">
                 {row.points !== undefined && (
                   <p className={`text-lg font-bold tabular-nums ${row.points === null || row.points === 0 ? "text-gray-700" : row.points > 0 ? "text-green-800" : "text-red-700"}`}>
-                    {formatPoints(row.points)}
+                    <span className="sm:hidden">{formatPoints(row.points)}</span>
+                    <span className="hidden sm:inline">{formatPoints(row.points === null ? null : Math.round(row.points), false)}</span>
                   </p>
                 )}
                 {row.note && <p className="text-sm text-gray-700 max-w-24 sm:max-w-none">{row.note}</p>}

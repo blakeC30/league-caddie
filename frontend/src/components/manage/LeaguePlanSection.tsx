@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LeaguePurchaseEvent, LeaguePurchaseStatus, PricingTier } from "../../api/endpoints";
 import { stripeApi } from "../../api/endpoints";
 import { TIER_ORDER } from "./constants";
-import { BUTTON, CARD, FOCUS, SECTION_TITLE, SECTION_LINK } from "../../styles";
+import { BUTTON, CARD, FOCUS, GROUP, SECTION_LINK, SECTION_TITLE, TABLE, TABLE_HEAD } from "../../styles";
 import type { ConfirmModalState } from "./shared";
 
 const tierName = (tier: string) => tier.charAt(0).toUpperCase() + tier.slice(1);
@@ -93,11 +93,18 @@ export function LeaguePlanSection({
         </>
       ) : (
         <>
-          <p className="text-sm text-gray-600">
-            <span className="block text-base font-semibold text-gray-900">{purchase.tier ? tierName(purchase.tier) : "—"}</span>
-            Up to {purchase.member_limit?.toLocaleString() ?? "—"} members
-            {currentPrice != null && `, ${dollars(currentPrice)} a season`}
-          </p>
+          <dl className={GROUP}>
+            {[
+              ["Plan", purchase.tier ? tierName(purchase.tier) : "—"],
+              ["Member limit", purchase.member_limit?.toLocaleString() ?? "—"],
+              ["Price", currentPrice != null ? `${dollars(currentPrice)} a season` : "—"],
+            ].map(([label, value]) => (
+              <div key={label} className="flex justify-between sm:justify-start gap-4 px-4 py-3.5">
+                <dt className="shrink-0 text-gray-600 sm:w-52">{label}</dt>
+                <dd className="font-medium text-gray-900 tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
 
           {/* Upgrade — not offered on elite, the top plan */}
           {billingEditing && purchase.tier !== "elite" && (
@@ -151,24 +158,34 @@ export function LeaguePlanSection({
           )}
 
           {purchaseEvents.length > 0 && (
-            <div className="pt-4 border-t border-gray-200">
+            <div className="space-y-2">
               <h3 className="text-base font-semibold text-gray-900">Payments</h3>
-              <ul className="[&>:last-child]:pb-0 divide-y divide-gray-200 text-sm">
-                {purchaseEvents.map((event) => (
-                  <li key={event.id} className="flex justify-between gap-4 py-3.5">
-                    <div className="min-w-0">
-                      <p className="font-medium text-gray-900">
-                        {event.event_type === "upgrade" ? "Upgrade to" : "Bought"} {tierName(event.tier)}
-                      </p>
-                      <p className="text-gray-600 break-words">
-                        {new Date(event.paid_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                        {event.paid_by_email && `, paid by ${event.paid_by_email}`}
-                      </p>
-                    </div>
-                    <p className="font-medium text-gray-900 tabular-nums">{dollars(event.amount_cents)}</p>
-                  </li>
-                ))}
-              </ul>
+              <div className="border border-gray-200 rounded-lg overflow-x-auto">
+                <table className={TABLE}>
+                  <thead className={TABLE_HEAD}>
+                    <tr>
+                      <th className="text-left">Type</th>
+                      <th className="text-left">Plan</th>
+                      <th className="text-left">Date</th>
+                      <th className="text-right">Amount</th>
+                      <th className="text-left">Paid by</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 text-gray-600">
+                    {purchaseEvents.map((event) => (
+                      <tr key={event.id}>
+                        <td className="py-3.5 font-medium text-gray-900">{event.event_type === "upgrade" ? "Upgrade" : "Purchase"}</td>
+                        <td className="py-3.5">{tierName(event.tier)}</td>
+                        <td className="py-3.5 whitespace-nowrap">
+                          {new Date(event.paid_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                        </td>
+                        <td className="py-3.5 text-right font-medium text-gray-900 tabular-nums">{dollars(event.amount_cents)}</td>
+                        <td className="py-3.5 whitespace-nowrap">{event.paid_by_email ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>

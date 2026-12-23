@@ -12,10 +12,12 @@ export interface StandingsTrProps {
   row: StandingsRow;
   leaderPoints: number;
   isMe: boolean;
+  /** Members were left out above this row, so its top line is thicker. */
+  afterGap: boolean;
   leagueId: string;
 }
 
-export function StandingsTr({ row, leaderPoints, isMe, leagueId }: StandingsTrProps) {
+export function StandingsTr({ row, leaderPoints, isMe, afterGap, leagueId }: StandingsTrProps) {
   const navigate = useNavigate();
   const picksHref = `/leagues/${leagueId}/picks${isMe ? "" : `?member=${row.user_id}`}`;
   const last = row.last_result;
@@ -23,7 +25,7 @@ export function StandingsTr({ row, leaderPoints, isMe, leagueId }: StandingsTrPr
   return (
     <tr
       onClick={() => navigate(picksHref)}
-      className={`border-t border-gray-200 cursor-pointer transition-colors ${isMe ? `${ROW_MINE} hover:bg-green-100` : "bg-white hover:bg-gray-50"}`}
+      className={`${afterGap ? "border-t-3 border-gray-300" : "border-t border-gray-200"} cursor-pointer transition-colors ${isMe ? `${ROW_MINE} hover:bg-green-100` : "bg-white hover:bg-gray-50"}`}
     >
       <td className="py-3.5">
         <Medal rank={row.rank} isTied={row.is_tied} />

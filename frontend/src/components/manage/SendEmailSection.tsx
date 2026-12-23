@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LeagueMember } from "../../api/endpoints";
 import { useSendLeagueEmail, useLeagueEmails } from "../../hooks/useLeague";
-import { BUTTON, CARD, INPUT, SECTION_TITLE, TEXT_LINK } from "../../styles";
+import { BUTTON, CARD, GROUP, INPUT, SECTION_TITLE, TEXT_LINK } from "../../styles";
 
 export interface SendEmailSectionProps {
   leagueId: string;
@@ -65,6 +65,7 @@ export function SendEmailSection({ leagueId, members }: SendEmailSectionProps) {
             type="text"
             value={subject}
             onChange={(e) => setSubject(e.target.value.slice(0, 100))}
+            placeholder="e.g. Season update"
             className={INPUT}
             required
           />
@@ -79,6 +80,7 @@ export function SendEmailSection({ leagueId, members }: SendEmailSectionProps) {
             value={body}
             onChange={(e) => setBody(e.target.value.slice(0, 5000))}
             rows={5}
+            placeholder="Write your message"
             className={`${INPUT} py-2 resize-y`}
             required
           />
@@ -107,9 +109,9 @@ export function SendEmailSection({ leagueId, members }: SendEmailSectionProps) {
             {showHistory ? "Hide recent emails" : "Show recent emails"}
           </button>
           {showHistory && (
-            <ul className="[&>:last-child]:pb-0 divide-y divide-gray-200 text-sm">
+            <ul className={GROUP}>
               {emailHistory.slice(0, 5).map((e) => (
-                <li key={e.id} className="py-3.5 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+                <li key={e.id} className="px-4 py-3.5 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
                   <p className="min-w-0 font-medium text-gray-900 break-words">{e.subject}</p>
                   <p className="shrink-0 text-gray-600 tabular-nums">
                     {new Date(e.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}, sent to {e.recipient_count}

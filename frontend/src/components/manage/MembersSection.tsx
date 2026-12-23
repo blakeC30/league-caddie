@@ -3,7 +3,7 @@ import type { LeagueMember, LeaguePurchaseStatus, User } from "../../api/endpoin
 import { ClearableInput } from "../ClearableInput";
 import { useRemoveMember, useUpdateMemberRole } from "../../hooks/useLeague";
 import { MembersListSkeleton } from "../Skeleton";
-import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_TITLE, SECTION_LINK } from "../../styles";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_LINK, SECTION_TITLE, TABLE, TABLE_HEAD } from "../../styles";
 import type { ConfirmModalState } from "./shared";
 
 export interface MembersSectionProps {
@@ -16,7 +16,7 @@ export interface MembersSectionProps {
   onConfirm: (modal: ConfirmModalState) => void;
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function MembersSection({
   leagueId,
@@ -63,13 +63,17 @@ export function MembersSection({
     setPage(0);
   };
 
+  // The buttons need the room while editing, so the narrower screens drop the other columns.
+  const nameCell = membersEditing ? "hidden lg:table-cell" : "";
+  const detailCell = membersEditing ? "hidden sm:table-cell" : "";
+
   const memberLimit = purchase?.member_limit ?? 500;
   const fill = (members?.length ?? 0) / memberLimit;
 
   return (
     <section className={`${CARD} space-y-4`}>
-      <div className="flex items-center justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
           <h2 className={SECTION_TITLE}>Members</h2>
           {members && purchase && (
             <p className={`text-sm tabular-nums ${fill >= 1 ? "text-red-700" : fill >= 0.8 ? "font-semibold text-gray-900" : "text-gray-600"}`}>
@@ -114,91 +118,99 @@ export function MembersSection({
           {search ? "No members match your search." : "No members yet."}
         </p>
       ) : (
-        <ul className="border-y border-gray-200 divide-y divide-gray-200">
-          {pagedMembers.map((m) => {
-            const isMe = m.user_id === currentUser?.id;
-            const isRowManager = m.role === "manager";
-            const fullName = [m.user.first_name, m.user.last_name].filter(Boolean).join(" ");
-            return (
-              <li key={m.user_id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3.5 text-sm ${isMe ? ROW_MINE : ""}`}>
-                <div className="flex-1 basis-60 min-w-0">
-                  <p className={`${isMe ? "font-bold" : "font-medium"} text-gray-900 break-words`}>
-                    {m.user.display_name}
-                    {isMe && <span className="sr-only"> (you)</span>}
-                    {isRowManager && <span className="ml-2 font-medium text-green-800">Manager</span>}
-                  </p>
-                  <p className="flex flex-wrap gap-x-3 text-gray-600">
-                    {fullName && <span>{fullName}</span>}
-                    <span className="min-w-0 break-words">{m.user.email}</span>
-                  </p>
-                </div>
-                {membersEditing && !isMe && (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      aria-label={isRowManager ? `Remove manager role from ${m.user.display_name}` : `Make ${m.user.display_name} a manager`}
-                      onClick={() =>
-                        onConfirm({
-                          title: isRowManager ? "Remove manager role?" : `Make ${m.user.display_name} a manager?`,
-                          message: isRowManager
-                            ? `${m.user.display_name} stays in the league as a member.`
-                            : "They will be able to manage members, settings and the schedule.",
-                          confirmLabel: isRowManager ? "Remove role" : "Make manager",
-                          onConfirm: () => updateRole.mutate({ userId: m.user_id, role: isRowManager ? "member" : "manager" }),
-                        })
-                      }
-                      disabled={updateRole.isPending}
-                      className={BUTTON_SECONDARY}
-                    >
-                      {updateRole.isPending ? "Updating…" : isRowManager ? "Remove manager role" : "Make manager"}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${m.user.display_name} from the league`}
-                      onClick={() =>
-                        onConfirm({
-                          title: `Remove ${m.user.display_name}?`,
-                          message: `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
-                          confirmLabel: "Remove",
-                          danger: true,
-                          onConfirm: () => removeMember.mutate(m.user_id),
-                        })
-                      }
-                      disabled={removeMember.isPending}
-                      className={BUTTON_DANGER}
-                    >
-                      {removeMember.isPending ? "Removing…" : "Remove"}
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+        <div className="border border-gray-200 rounded-lg overflow-hidden">
+          {/* Phones scroll the table sideways */}
+          <div className="overflow-x-auto">
+            <table className={`${TABLE} ${membersEditing ? "" : "min-w-[640px]"}`}>
+              <thead className={TABLE_HEAD}>
+                <tr>
+                  <th className="text-left">Display name</th>
+                  <th className={`text-left ${nameCell}`}>First name</th>
+                  <th className={`text-left ${nameCell}`}>Last name</th>
+                  <th className={`text-left ${detailCell}`}>Email</th>
+                  <th className={`text-left ${detailCell}`}>Role</th>
+                  {membersEditing && <th className="text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {pagedMembers.map((m) => {
+                  const isMe = m.user_id === currentUser?.id;
+                  const isRowManager = m.role === "manager";
+                  return (
+                    <tr key={m.user_id} className={isMe ? ROW_MINE : ""}>
+                      <td className={`py-3.5 text-gray-900 break-words ${isMe ? "font-bold" : "font-medium"}`}>
+                        {m.user.display_name}
+                        {isMe && <span className="sr-only"> (you)</span>}
+                      </td>
+                      <td className={`py-3.5 text-gray-700 ${nameCell}`}>{m.user.first_name || "—"}</td>
+                      <td className={`py-3.5 text-gray-700 ${nameCell}`}>{m.user.last_name || "—"}</td>
+                      <td className={`py-3.5 text-gray-600 ${membersEditing ? "break-all" : "whitespace-nowrap"} ${detailCell}`}>{m.user.email}</td>
+                      <td className={`py-3.5 ${isRowManager ? "font-semibold text-green-800" : "text-gray-600"} ${detailCell}`}>
+                        {isRowManager ? "Manager" : "Member"}
+                      </td>
+                      {membersEditing && (
+                        <td className="py-2">
+                          {!isMe && (
+                            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                aria-label={isRowManager ? `Remove manager role from ${m.user.display_name}` : `Make ${m.user.display_name} a manager`}
+                                onClick={() =>
+                                  onConfirm({
+                                    title: isRowManager ? "Remove manager role?" : `Make ${m.user.display_name} a manager?`,
+                                    message: isRowManager
+                                      ? `${m.user.display_name} stays in the league as a member.`
+                                      : "They will be able to manage members, settings and the schedule.",
+                                    confirmLabel: isRowManager ? "Remove role" : "Make manager",
+                                    onConfirm: () => updateRole.mutate({ userId: m.user_id, role: isRowManager ? "member" : "manager" }),
+                                  })
+                                }
+                                disabled={updateRole.isPending}
+                                className={BUTTON_SECONDARY}
+                              >
+                                {updateRole.isPending ? "Updating…" : isRowManager ? "Remove manager role" : "Make manager"}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${m.user.display_name} from the league`}
+                                onClick={() =>
+                                  onConfirm({
+                                    title: `Remove ${m.user.display_name}?`,
+                                    message: `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
+                                    confirmLabel: "Remove",
+                                    danger: true,
+                                    onConfirm: () => removeMember.mutate(m.user_id),
+                                  })
+                                }
+                                disabled={removeMember.isPending}
+                                className={BUTTON_DANGER}
+                              >
+                                {removeMember.isPending ? "Removing…" : "Remove"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-      {/* Pagination controls */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
-            className={BUTTON_SECONDARY}
-          >
-            Previous
-          </button>
-          <span className="text-sm text-gray-600 text-center tabular-nums">
-            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalFiltered)} of {totalFiltered}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={page >= totalPages - 1}
-            className={BUTTON_SECONDARY}
-          >
-            Next
-          </button>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between sm:justify-center gap-4 border-t border-gray-200 bg-gray-50 px-3 sm:px-5 py-3">
+              <button type="button" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className={BUTTON_SECONDARY}>
+                Previous
+              </button>
+              <span className="text-sm text-gray-600 text-center tabular-nums">
+                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalFiltered)} of {totalFiltered}
+              </span>
+              <button type="button" onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className={BUTTON_SECONDARY}>
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>
