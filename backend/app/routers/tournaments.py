@@ -85,16 +85,23 @@ def list_tournaments(
     """
     List tournaments, optionally filtered by status and/or year.
 
-    Default (no year) scopes to the current calendar year so the response
-    stays bounded as seasons accumulate.
+    Default (no year) scopes to the current calendar year so the response stays bounded as
+    seasons accumulate. Scheduled and live ones aren't scoped: in December the next tournament
+    is in January.
     """
     import datetime as dt
 
-    effective_year = year if year is not None else dt.date.today().year
-    query = db.query(Tournament).filter(
-        Tournament.start_date >= dt.date(effective_year, 1, 1),
-        Tournament.start_date <= dt.date(effective_year, 12, 31),
-    )
+    query = db.query(Tournament)
+    if year is None and status not in (
+        TournamentStatus.SCHEDULED.value,
+        TournamentStatus.IN_PROGRESS.value,
+    ):
+        year = dt.date.today().year
+    if year is not None:
+        query = query.filter(
+            Tournament.start_date >= dt.date(year, 1, 1),
+            Tournament.start_date <= dt.date(year, 12, 31),
+        )
 
     if status is not None:
         valid = {s.value for s in TournamentStatus}
@@ -372,6 +379,16 @@ def get_leaderboard(
         for offset, e in enumerate(sorted_group):
             display_position[e.id] = base_pos + offset
             playoff_tie_broken.add(e.id)
+
+    # The list was sorted before the playoff was applied, so move the winner above the
+    # runner-up. The sort is stable: everyone still sharing a position keeps their order.
+    entries.sort(
+        key=lambda e: (
+            _sort_tier(e),
+            display_position[e.id] is None,
+            display_position[e.id] or 0,
+        )
+    )
 
     # For team events, build a lookup from golfer_id → partner entry using team_competitor_id.
     partner_by_golfer_id: dict = {}  # golfer_id (UUID) → partner TournamentEntry

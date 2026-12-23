@@ -3,16 +3,17 @@
  *
  * Route: /billing/success (public, outside Layout wrapper)
  *
- * Reads ?session_id and ?league_id from the URL.
+ * Reads ?session_id and ?league_id from the URL, plus ?new=1 for a new league or ?season=YEAR
+ * when an existing league paid for its next season.
  * Invalidates the leaguePurchase cache so league pages reflect the new paid status.
  *
- * If localStorage contains "pendingLeagueSchedule" (set by CreateLeague before
+ * For a new league, if localStorage contains "pendingLeagueSchedule" (set by CreateLeague before
  * redirecting to Stripe), this page saves it via leaguesApi.updateTournaments.
  *
  * League-readiness check (up to 10 attempts, 2s between each):
  *   Polls GET /leagues/{id} until the Stripe webhook has fired and created the
- *   league + member + purchase rows atomically in the database. The "Go to My
- *   League" button is disabled until the league is confirmed ready, preventing
+ *   league + member + purchase rows atomically in the database. The "Go to
+ *   league" button is hidden until the league is confirmed ready, preventing
  *   the race condition where the user navigates before the webhook has processed.
  *   On success, related caches (league, leagueMembers, myLeagues) are invalidated
  *   so the league page renders with fresh data immediately.
@@ -31,13 +32,18 @@
  * double-invokes useEffect in development).
  *
  * If the schedule save ultimately fails, a visible warning is shown so the user
- * knows to set their tournament schedule manually from the Manage League page.
+ * knows to set their tournament schedule manually from the Manage page.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { leaguesApi } from "../api/endpoints";
+import { leaguesApi, type League } from "../api/endpoints";
+import { AuthCard } from "../components/AuthCard";
+import { Spinner } from "../components/Spinner";
+import { BUTTON, BUTTON_SECONDARY, FOCUS } from "../styles";
+
+const INLINE_LINK = `font-medium text-green-800 underline underline-offset-4 rounded-lg ${FOCUS}`;
 
 /**
  * Returns true if the HTTP status code is worth retrying:
@@ -52,28 +58,29 @@ function isRetryableStatus(status: number | undefined): boolean {
 
 /**
  * Polls GET /leagues/{id} until the webhook-created league row exists in the
- * database. Returns true when the league is ready, false if all attempts fail.
+ * database. Returns the league when it is ready, null if all attempts fail.
  *
  * The Stripe webhook creates the League, Season, LeagueMember, and
- * LeaguePurchase rows atomically, but fires asynchronously after the Stripe
+ * LeaguePurchase rows atomically (or starts the next season of an existing league), but fires asynchronously after the Stripe
  * redirect — this polling loop bridges that gap.
  */
-async function waitForLeagueReady(leagueId: string): Promise<boolean> {
+async function waitForLeagueReady(leagueId: string, season: number): Promise<League | null> {
   const maxAttempts = 10; // 10 × 2 s = 20 s maximum wait
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      await leaguesApi.get(leagueId);
-      return true;
+      const league = await leaguesApi.get(leagueId);
+      if ((league.season_year ?? 0) >= season) return league;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (isRetryableStatus(status) && attempt < maxAttempts - 1) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
       } else {
-        return false;
+        return null;
       }
     }
   }
-  return false;
+  return null;
 }
 
 /**
@@ -121,18 +128,19 @@ async function savePendingSchedule(leagueId: string): Promise<boolean> {
 export function BillingSuccess() {
   const [searchParams] = useSearchParams();
   const leagueId = searchParams.get("league_id");
+  const isNew = searchParams.get("new") === "1";
+  const season = Number(searchParams.get("season"));
   const queryClient = useQueryClient();
   const [scheduleWarning, setScheduleWarning] = useState(false);
 
   useEffect(() => {
-    document.title = "Payment Successful — League Caddie";
+    document.title = "Payment received — League Caddie";
   }, []);
 
-  // leagueReady: false while waiting for the webhook-created league to appear
-  // in the database. Starts true if there is no league_id in the URL (e.g.
-  // renewal flow where the league already exists).
-  const [leagueReady, setLeagueReady] = useState(!leagueId);
+  // Null while waiting for the webhook-created league to appear in the database.
+  const [league, setLeague] = useState<League | null>(null);
   const [readinessError, setReadinessError] = useState(false);
+  const [copyResult, setCopyResult] = useState<"" | "copied" | "failed">("");
 
   // useRef guard: prevents the readiness check and schedule save from running
   // more than once per page load. React 18 Strict Mode double-invokes useEffect
@@ -143,20 +151,13 @@ export function BillingSuccess() {
     if (!leagueId || attempted.current) return;
     attempted.current = true;
 
-    // Invalidate the purchase cache so league pages reflect paid status.
-    queryClient.invalidateQueries({ queryKey: ["leaguePurchase", leagueId] });
-    queryClient.invalidateQueries({ queryKey: ["purchaseEvents", leagueId] });
-
     // Poll until the Stripe webhook has created the league. On success, warm the
     // React Query cache for all league-related keys so the league page renders
     // correctly without a round-trip on first load.
-    waitForLeagueReady(leagueId).then((ready) => {
+    waitForLeagueReady(leagueId, season).then((ready) => {
       if (ready) {
-        setLeagueReady(true);
-        queryClient.invalidateQueries({ queryKey: ["league", leagueId] });
-        queryClient.invalidateQueries({ queryKey: ["leagueMembers", leagueId] });
-        queryClient.invalidateQueries({ queryKey: ["myLeagues"] });
-        queryClient.invalidateQueries({ queryKey: ["leagueSummaries"] });
+        setLeague(ready);
+        queryClient.invalidateQueries();
       } else {
         setReadinessError(true);
       }
@@ -164,96 +165,104 @@ export function BillingSuccess() {
 
     // Save the schedule in parallel — it has its own retry loop for 404/402
     // and will succeed once the webhook fires.
-    savePendingSchedule(leagueId).then((ok) => {
-      if (!ok) setScheduleWarning(true);
-    });
-  }, [leagueId, queryClient]);
+    // An existing league keeps the schedule it has.
+    if (isNew) {
+      savePendingSchedule(leagueId).then((ok) => {
+        if (!ok) setScheduleWarning(true);
+      });
+    }
+  }, [leagueId, isNew, season, queryClient]);
 
-  const leagueHref = leagueId ? `/leagues/${leagueId}` : "/leagues";
-  const manageHref = leagueId ? `/leagues/${leagueId}/manage` : "/leagues";
+  // Without a league_id there is nothing to wait for or link to.
+  if (!leagueId) {
+    return (
+      <AuthCard title="Payment received">
+        <Link to="/leagues" className={`${BUTTON} w-full`}>
+          Go to My Leagues
+        </Link>
+      </AuthCard>
+    );
+  }
+
+  const inviteUrl = league && `${window.location.origin}/join/${league.invite_code}`;
+
+  async function copyInviteLink() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl!);
+      setCopyResult("copied");
+    } catch {
+      setCopyResult("failed");
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-10 max-w-sm w-full text-center space-y-6">
-        {/* Green checkmark circle */}
-        <div className="flex justify-center">
-          <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-green-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2.5}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-gray-900">Payment Successful!</h1>
-          <p className="text-gray-500 text-sm">
-            Your league is now active for the 2026 season. You can access all features now.
+    <AuthCard
+      tone={readinessError ? "redo" : "go"}
+      title={readinessError ? season ? "Your season isn't ready yet" : "Your league isn't ready yet" : league ? season ? `Your ${season} season is ready` : "Your league is ready" : "Payment received"}
+      intro={
+        <span role="status">
+          {readinessError
+            ? "Your payment went through."
+            : league
+            ? season ? "Everyone in your league is in it already. Look over the schedule before the first tournament." : "Send your friends the invite link and they can join for free."
+            : season ? "We're setting up your season. Keep this page open." : "We're setting up your league. Keep this page open."}
+        </span>
+      }
+    >
+      {/* Held back while waiting: the Manage page doesn't exist until the league does */}
+      {scheduleWarning && (league || readinessError) && (
+        <div role="alert" className="text-sm text-gray-900 border border-red-300 rounded-lg px-4 py-3">
+          <p className="font-semibold text-red-700">Your tournament schedule wasn't saved</p>
+          <p className="mt-1">
+            {league && "Your payment went through. "}Set the schedule on the{" "}
+            <Link to={`/leagues/${leagueId}/manage`} className={INLINE_LINK}>
+              Manage page
+            </Link>{" "}
+            before anyone picks.
           </p>
         </div>
+      )}
 
-        {scheduleWarning && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-left space-y-1">
-            <p className="text-sm font-semibold text-amber-800">Tournament schedule not saved</p>
-            <p className="text-xs text-amber-700">
-              Your payment was successful, but we couldn't save your tournament schedule
-              automatically. Please set it manually from the{" "}
-              <Link to={manageHref} className="underline font-medium">
-                Manage League
-              </Link>{" "}
-              page. If this problem persists, contact support.
-            </p>
-          </div>
-        )}
-
-        {readinessError ? (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-left space-y-1">
-            <p className="text-sm font-semibold text-red-800">League setup taking longer than expected</p>
-            <p className="text-xs text-red-700">
-              Your payment was successful. Please refresh the page in a moment, or go to{" "}
-              <Link to="/leagues" className="underline font-medium">
-                My Leagues
-              </Link>{" "}
-              to find your new league. If this problem persists, contact support.
-            </p>
-          </div>
-        ) : leagueReady ? (
-          <Link
-            to={leagueHref}
-            className="block w-full bg-green-800 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors shadow-sm"
-          >
-            Go to My League
+      {readinessError ? (
+        <p className="text-sm text-gray-600">
+          Refresh this page in a minute, or check{" "}
+          <Link to="/leagues" className={INLINE_LINK}>
+            My Leagues
           </Link>
-        ) : (
-          <div className="flex items-center justify-center gap-2 w-full bg-green-800/50 text-white font-semibold py-3 px-6 rounded-xl cursor-not-allowed select-none">
-            <svg
-              className="w-4 h-4 animate-spin flex-shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-              />
-            </svg>
-            Setting up your league…
+          . If it still isn't there,{" "}
+          <a href="mailto:support@league-caddie.com" className={INLINE_LINK}>
+            contact support
+          </a>
+          .
+        </p>
+      ) : league && season ? (
+        <div className="space-y-3">
+          <Link to={`/leagues/${leagueId}/manage`} className={`${BUTTON} w-full`}>
+            Check the schedule
+          </Link>
+          <Link to={`/leagues/${leagueId}`} className={`${BUTTON_SECONDARY} w-full`}>
+            Go to league
+          </Link>
+        </div>
+      ) : league ? (
+        <>
+          <p className="text-sm text-gray-900 break-all">{inviteUrl}</p>
+          <div className="space-y-3">
+            <button onClick={copyInviteLink} className={`${BUTTON} w-full`}>
+              Copy invite link
+            </button>
+            <p role="status" className={`text-sm font-semibold empty:hidden ${copyResult === "failed" ? "text-red-700" : "text-green-800"}`}>
+              {copyResult === "copied" && "Link copied. Paste it into a message to your friends."}
+              {copyResult === "failed" && "The link wasn't copied. Select it above and copy it."}
+            </p>
+            <Link to={`/leagues/${leagueId}`} className={`${BUTTON_SECONDARY} w-full`}>
+              Go to league
+            </Link>
           </div>
-        )}
-      </div>
-    </div>
+        </>
+      ) : (
+        <Spinner className="w-6 h-6 text-green-800" />
+      )}
+    </AuthCard>
   );
 }

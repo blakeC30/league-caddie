@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import get_active_season, require_active_purchase, require_league_member
+from app.dependencies import get_viewed_season, require_active_purchase, require_season_viewer
 from app.models import (
     League,
     LeagueMember,
@@ -23,6 +23,7 @@ from app.models import (
 from app.models.tournament import TournamentStatus
 from app.schemas.standings import StandingsResponse, StandingsRow
 from app.services.scoring import calculate_standings
+from app.services.seasons import in_season
 
 log = logging.getLogger(__name__)
 
@@ -31,13 +32,13 @@ router = APIRouter(prefix="/leagues/{league_id}/standings", tags=["standings"])
 
 @router.get("", response_model=StandingsResponse)
 def get_standings(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
-    season: Season = Depends(get_active_season),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
 ):
     """
-    Return the current season standings for all league members.
+    Return the standings for the active season, or for `?season=<year>`.
 
     Points are calculated from completed tournament picks. Members who missed
     a tournament receive the league's no_pick_penalty for that week.
@@ -82,6 +83,7 @@ def get_standings(
             total_points=row["total_points"],
             pick_count=row["pick_count"],
             missed_count=row["missed_count"],
+            last_result=row.get("last_result"),
         )
         for i, row in enumerate(raw_rows)
     ]
@@ -96,6 +98,7 @@ def get_standings(
         .filter(
             LeagueTournament.league_id == league.id,
             Tournament.status == TournamentStatus.COMPLETED.value,
+            in_season(season),
         )
         .all()
     )

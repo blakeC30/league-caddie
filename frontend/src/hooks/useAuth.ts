@@ -28,14 +28,13 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import { authApi, usersApi } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
+import { safeNext } from "../utils";
 
 export function useAuth() {
   const { token, user, setAuth, clearAuth } = useAuthStore();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
   // Show the bootstrap spinner whenever the user profile is absent, regardless
@@ -44,7 +43,7 @@ export function useAuth() {
   const [bootstrapping, setBootstrapping] = useState(!user);
 
   // Destination after successful login/register. Falls back to /leagues.
-  const next = searchParams.get("next") ?? "/leagues";
+  const next = safeNext(searchParams.get("next")) ?? "/leagues";
 
   // On mount: ensure both token and user profile are populated before rendering.
   useEffect(() => {
@@ -108,9 +107,9 @@ export function useAuth() {
     try {
       await authApi.logout();
     } finally {
-      queryClient.clear();
-      clearAuth();
-      navigate("/login");
+      // A full page load drops the token and every cached query. Clearing the token here first would
+      // make Layout redirect with `next`, sending whoever signs in next to this person's page.
+      window.location.assign("/login");
     }
   }
 

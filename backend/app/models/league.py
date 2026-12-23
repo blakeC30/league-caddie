@@ -137,7 +137,7 @@ class League(Base):
     # Denormalized flags for fast purchase gating (avoids 2 extra DB queries
     # per request in require_active_purchase).
     # is_admin_league: True for leagues created by platform admins (permanently exempt).
-    # has_active_purchase: True when a paid LeaguePurchase exists for the current season.
+    # has_active_purchase: True once a plan was bought. require_active_purchase doesn't read it.
     # Updated by: league creation, Stripe webhook, admin import.
     is_admin_league: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
@@ -175,6 +175,10 @@ class League(Base):
     purchase_events: Mapped[list["LeaguePurchaseEvent"]] = relationship(
         back_populates="league", passive_deletes=True
     )
+
+    @property
+    def season_year(self) -> int | None:
+        return next((s.year for s in self.seasons if s.is_active), None)
 
     def __repr__(self) -> str:
         return f"<League id={self.id} name={self.name!r}>"

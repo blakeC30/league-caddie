@@ -35,6 +35,7 @@ from app.models import (
     TournamentEntry,
 )
 from app.services.scoring import calculate_standings
+from app.services.seasons import in_season
 
 log = logging.getLogger(__name__)
 
@@ -130,6 +131,21 @@ def get_active_slot(db: Session, pod_id: int, total_slots: int) -> int | None:
 # ---------------------------------------------------------------------------
 
 
+def _bracket_position(top_seed: int, num_pods: int) -> int:
+    """
+    Returns the 1-indexed bracket_position for the pod led by top_seed.
+
+    advance_bracket pairs neighboring positions (1+2, 3+4, ...), so pods sit in
+    standard bracket order: 1, 4, 2, 3 for 4 pods. That keeps seeds 1 and 2
+    apart until the final.
+    """
+    order = [1]
+    while len(order) < num_pods:
+        pair_sum = 2 * len(order) + 1
+        order = [s for top in order for s in (top, pair_sum - top)]
+    return order.index(top_seed) + 1
+
+
 def assign_pod(seed: int, num_pods: int) -> int:
     """
     Returns the 1-indexed pod (bracket_position) for a given seed.
@@ -140,36 +156,35 @@ def assign_pod(seed: int, num_pods: int) -> int:
     Tier 2: seeds P+1..2P      (second tier, reversed)
     Tier 3: seeds 2P+1..3P     (third tier, same direction as tier 1)
     Tier 4: seeds 3P+1..4P     (bottom seeds, reversed)
+
+    Each pod is then placed by its top seed, see _bracket_position().
     """
     tier_size = num_pods  # = playoff_size // 4
     tier = (seed - 1) // tier_size  # 0-indexed tier: 0, 1, 2, 3
     position_in_tier = (seed - 1) % tier_size  # 0-indexed within tier
 
     if tier % 2 == 0:
-        # Tiers 0 and 2: pod number = position_in_tier + 1
-        return position_in_tier + 1
+        # Tiers 0 and 2: straight order
+        top_seed = position_in_tier + 1
     else:
-        # Tiers 1 and 3: pod number is reversed
-        return tier_size - position_in_tier
+        # Tiers 1 and 3: reversed
+        top_seed = tier_size - position_in_tier
+    return _bracket_position(top_seed, num_pods)
 
 
 def assign_pod_2(seed: int, num_pods: int) -> int:
     """
     Standard bracket seeding for head-to-head (pods of 2).
 
-    Seed 1 faces the lowest seed (pod 1), seed 2 faces the second-lowest, etc.
+    Seed 1 faces the lowest seed, seed 2 faces the second-lowest, etc.
 
     Example for 8 players (4 pods):
       seed 1 → pod 1, seed 8 → pod 1  (1 vs 8)
-      seed 2 → pod 2, seed 7 → pod 2  (2 vs 7)
-      seed 3 → pod 3, seed 6 → pod 3  (3 vs 6)
-      seed 4 → pod 4, seed 5 → pod 4  (4 vs 5)
+      seed 4 → pod 2, seed 5 → pod 2  (4 vs 5)
+      seed 2 → pod 3, seed 7 → pod 3  (2 vs 7)
+      seed 3 → pod 4, seed 6 → pod 4  (3 vs 6)
     """
-    n = num_pods * 2
-    if seed <= num_pods:
-        return seed
-    else:
-        return n + 1 - seed
+    return _bracket_position(min(seed, num_pods * 2 + 1 - seed), num_pods)
 
 
 def _normalize_draft_positions(db: Session, round_obj: PlayoffRound) -> None:
@@ -253,7 +268,7 @@ def seed_playoff(db: Session, config: PlayoffConfig) -> None:
         db.query(LeagueTournament)
         .filter_by(league_id=config.league_id)
         .join(LeagueTournament.tournament)
-        .filter(TournamentModel.status == TournamentStatus.SCHEDULED.value)
+        .filter(TournamentModel.status == TournamentStatus.SCHEDULED.value, in_season(season))
         .order_by(TournamentModel.start_date.asc())
         .all()
     )

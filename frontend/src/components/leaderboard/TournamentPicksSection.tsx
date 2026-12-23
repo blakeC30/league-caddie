@@ -8,14 +8,15 @@ import { useLeague, useLeagueTournaments } from "../../hooks/useLeague";
 import { useTournamentPicksSummary } from "../../hooks/usePick";
 import { useBracket } from "../../hooks/usePlayoff";
 import { useAuthStore } from "../../store/authStore";
-import { fmtTournamentName } from "../../utils";
+import { fmtTournamentName, formatPoints } from "../../utils";
 import type { PlayoffRoundOut } from "../../api/endpoints";
 import { ClearableInput } from "../ClearableInput";
 import { useDropdownDirection } from "../../hooks/useDropdownDirection";
 import { SkeletonBlock } from "../Skeleton";
+import { StatCard } from "../StatCard";
+import { SortButton, type SortDir } from "../SortButton";
+import { CARD, FOCUS, INPUT, MENU, MENU_ITEM, ROW_MINE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../../styles";
 import { PickBarChart } from "./PickBarChart";
-import { StatCard } from "./StatCard";
-import { SortButton } from "./SortButton";
 import { PlayoffRoundBreakdown } from "./PlayoffRoundBreakdown";
 
 // ---------------------------------------------------------------------------
@@ -23,7 +24,6 @@ import { PlayoffRoundBreakdown } from "./PlayoffRoundBreakdown";
 // ---------------------------------------------------------------------------
 
 type BreakdownSortField = "member" | "golfer" | "earnings";
-type SortDir = "asc" | "desc";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -38,7 +38,9 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const { data: league } = useLeague(leagueId);
   const { data: bracket } = useBracket(leagueId);
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [chosenId, setChosenId] = useState<string>("");
+  // Until you choose one: how many of the latest tournaments turned out to have no picks
+  const [skipped, setSkipped] = useState(0);
   const [view, setView] = useState<"table" | "chart">("chart");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownSearch, setDropdownSearch] = useState("");
@@ -54,28 +56,21 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const [breakdownPage, setBreakdownPage] = useState(0);
   const BREAKDOWN_PAGE_SIZE = 25;
 
+  // Sort: in_progress first, then completed desc — upcoming tournaments excluded
+  const sorted = [...(leagueTournaments ?? [])]
+    .filter((t) => t.status !== "scheduled")
+    .sort((a, b) => {
+      // In-progress always first, then completed most-recent-first
+      if (a.status === "in_progress" && b.status !== "in_progress") return -1;
+      if (b.status === "in_progress" && a.status !== "in_progress") return 1;
+      return b.start_date.localeCompare(a.start_date);
+    });
+
+  // Opens on the live tournament, or the latest one anybody picked for
+  const selectedId = chosenId || (sorted[skipped] ?? sorted[0])?.id || "";
+
   // Reset pagination when tournament changes
   useEffect(() => { setBreakdownPage(0); setMemberSearch(""); }, [selectedId]);
-
-  // Auto-select: in-progress tournament if one exists, otherwise the most
-  // recently completed tournament. Skip if the season is over (all tournaments
-  // completed, none scheduled) — let the user browse manually.
-  useEffect(() => {
-    if (!selectedId && leagueTournaments) {
-      const hasScheduled = leagueTournaments.some((t) => t.status === "scheduled");
-      const live = leagueTournaments.find((t) => t.status === "in_progress");
-      if (live) {
-        setSelectedId(live.id);
-      } else if (hasScheduled) {
-        // Season still in progress — default to most recently completed
-        const lastCompleted = [...leagueTournaments]
-          .filter((t) => t.status === "completed")
-          .sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
-        if (lastCompleted) setSelectedId(lastCompleted.id);
-      }
-      // else: all completed, no scheduled → season over → leave empty
-    }
-  }, [leagueTournaments, selectedId]);
 
   // Reset sort and search when the selected tournament changes.
   useEffect(() => {
@@ -108,16 +103,6 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
     if (dropdownOpen) dropdownInputRef.current?.focus();
   }, [dropdownOpen]);
 
-  // Sort: in_progress first, then completed desc — upcoming tournaments excluded
-  const sorted = [...(leagueTournaments ?? [])]
-    .filter((t) => t.status !== "scheduled")
-    .sort((a, b) => {
-      // In-progress always first, then completed most-recent-first
-      if (a.status === "in_progress" && b.status !== "in_progress") return -1;
-      if (b.status === "in_progress" && a.status !== "in_progress") return 1;
-      return b.start_date.localeCompare(a.start_date);
-    });
-
   const filteredTournaments = dropdownSearch
     ? sorted.filter((t) => fmtTournamentName(t.name).toLowerCase().includes(dropdownSearch.toLowerCase()))
     : sorted;
@@ -143,17 +128,23 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
 
   const isCompleted = selectedTournament?.status === "completed";
   const isScheduled = selectedTournament?.status === "scheduled";
+  // The API answers 403 until the last round 1 tee time has passed
+  const picksHidden =
+    isScheduled ||
+    (selectedTournament?.status === "in_progress" &&
+      (error as { response?: { status?: number } } | null)?.response?.status === 403);
 
   // Derived stats
   const totalPickers = summary
     ? summary.picks_by_golfer.reduce((s, g) => s + g.pick_count, 0)
     : 0;
-  const submissionRate = summary ? (totalPickers / summary.member_count) * 100 : 0;
+  useEffect(() => {
+    if (!chosenId && summary && totalPickers === 0) setSkipped((n) => Math.min(n + 1, sorted.length));
+  }, [chosenId, summary, totalPickers, sorted.length]);
   const topPick = summary?.picks_by_golfer[0];
   const missedCutPicks = summary?.picks_by_golfer
     .filter((g) => g.missed_cut)
     .reduce((s, g) => s + g.pick_count, 0) ?? 0;
-  const missedCutPct = totalPickers > 0 ? Math.round((missedCutPicks / totalPickers) * 100) : 0;
   const multiplier = selectedTournament?.effective_multiplier ?? 1;
   const totalPoints = summary?.picks_by_golfer.reduce(
     (s, g) => s + (g.earnings_usd ?? 0) * g.pick_count * multiplier,
@@ -162,12 +153,12 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
   const avgPoints = totalPickers > 0 ? Math.round(totalPoints / totalPickers) : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+    <div className={`${CARD} space-y-5`}>
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h2 className="text-lg font-bold text-gray-900">Tournament Breakdown</h2>
+        <h2 className={SECTION_TITLE}>Who everyone picked</h2>
         <div
           ref={dropdownRef}
-          className="relative w-full sm:w-auto"
+          className="relative w-full sm:w-72"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               setDropdownOpen(false);
@@ -180,60 +171,53 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
             ref={dropdownTriggerRef}
             type="button"
             onClick={() => { setDropdownOpen((o) => !o); setDropdownSearch(""); }}
-            className="w-full sm:min-w-[220px] flex items-center gap-2 text-sm border border-gray-300 rounded-lg px-3 py-1.5 bg-white text-gray-700 hover:border-green-500 focus:outline-none focus:ring-2 focus:ring-green-700 transition-colors"
+            aria-expanded={dropdownOpen}
+            className={`${INPUT} flex items-center gap-2 hover:border-gray-600 transition-colors`}
           >
             <span className="flex-1 text-left truncate">
               {selectedTournament ? fmtTournamentName(selectedTournament.name) : "Select a tournament…"}
             </span>
             <svg
-              className={`h-4 w-4 text-gray-400 shrink-0 transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
+              className={`h-4 w-4 text-gray-600 shrink-0 transition-transform ${dropdownOpen ? "rotate-180" : ""}`}
               fill="none" stroke="currentColor" viewBox="0 0 24 24"
             >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
             </svg>
           </button>
           {dropdownOpen && (
-            <div className={`absolute right-0 w-full sm:w-72 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden z-10 ${dropDir === "up" ? "bottom-full mb-1" : "top-full mt-1"}`}>
-              <div className="px-3 py-2 border-b border-gray-100">
+            <div className={`${MENU} absolute right-0 w-full z-10 ${dropDir === "up" ? "bottom-full mb-1" : "top-full mt-1"}`}>
+              <div className="p-2 border-b border-gray-200">
                 <input
                   ref={dropdownInputRef}
                   type="text"
                   value={dropdownSearch}
                   onChange={(e) => setDropdownSearch(e.target.value)}
                   placeholder="Search…"
-                  className="w-full text-sm outline-none placeholder-gray-400 bg-transparent"
+                  className={INPUT}
                 />
               </div>
               <div className="max-h-64 overflow-y-auto">
                 {filteredTournaments.length === 0 ? (
-                  <p className="px-4 py-3 text-sm text-gray-400">No results.</p>
+                  <p className="px-4 py-3 text-sm text-gray-600">No results.</p>
                 ) : (
                   filteredTournaments.map((t) => (
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => { setSelectedId(t.id); setDropdownOpen(false); setDropdownSearch(""); }}
-                      className={`w-full text-left px-4 py-2.5 text-sm flex items-center justify-between gap-3 transition-colors ${
-                        t.id === selectedId ? "bg-green-50 text-green-900" : "hover:bg-gray-50 text-gray-700"
+                      onClick={() => { setChosenId(t.id); setDropdownOpen(false); setDropdownSearch(""); }}
+                      className={`${MENU_ITEM} ${
+                        t.id === selectedId ? "bg-stone-100 font-semibold text-gray-900" : "hover:bg-gray-50 text-gray-900"
                       }`}
                     >
                       <span className="truncate">{fmtTournamentName(t.name)}</span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="flex items-center gap-2 shrink-0 text-gray-600 font-normal">
                         {playoffRoundByTournamentId.has(t.id) && (
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-green-700 text-white">
-                            PO
-                          </span>
+                          <span>Playoff</span>
                         )}
-                        <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                          t.status === "in_progress"
-                            ? "bg-green-100 text-green-700"
-                            : t.status === "completed"
-                            ? "bg-gray-100 text-gray-500"
-                            : "bg-blue-50 text-blue-600"
-                        }`}>
+                        <span className={t.status === "in_progress" ? "font-semibold text-green-800" : ""}>
                           {t.status === "in_progress" ? "Live" : t.status === "completed" ? "Final" : "Upcoming"}
                         </span>
-                      </div>
+                      </span>
                     </button>
                   ))
                 )}
@@ -244,32 +228,28 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
       </div>
 
       {!selectedId && (
-        <div className="bg-white border border-gray-200 rounded-xl p-8 text-center text-gray-400 text-sm">
-          Select a tournament above to see pick breakdown.
-        </div>
+        <p className="text-sm text-gray-600">Everyone’s picks will show here once a tournament starts.</p>
       )}
 
-      {selectedId && isScheduled && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-center space-y-1">
-          <p className="text-sm font-semibold text-amber-800">Picks are locked</p>
-          <p className="text-xs text-amber-600">
-            Pick selections are revealed once the tournament begins to prevent copying.
-          </p>
+      {selectedId && picksHidden && (
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-gray-900">Picks are hidden for now</p>
+          <p className="text-sm text-gray-600">You’ll see everyone’s once the whole field has teed off.</p>
         </div>
       )}
 
       {selectedId && isLoading && (
-        <div className="space-y-4 animate-pulse">
+        <div className="space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
+              <div key={i} className="space-y-2">
                 <SkeletonBlock className="h-3 w-20" />
                 <SkeletonBlock className="h-6 w-14" />
                 <SkeletonBlock className="h-3 w-24" />
               </div>
             ))}
           </div>
-          <SkeletonBlock className="h-8 w-36 rounded-lg" />
+          <SkeletonBlock className="h-11 w-36" />
           <div className="space-y-2">
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="flex items-center gap-3 px-3 py-2">
@@ -281,8 +261,8 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
         </div>
       )}
 
-      {selectedId && !isScheduled && !isLoading && !selectedPlayoffRound && error && (
-        <p className="text-gray-400 text-sm">No pick data available for this tournament yet.</p>
+      {selectedId && !picksHidden && !isLoading && !selectedPlayoffRound && error && (
+        <p className="text-sm text-gray-600">We couldn’t load the picks for this tournament. Refresh the page to try again.</p>
       )}
 
       {/* Playoff round breakdown — replaces stats/chart for playoff tournaments */}
@@ -293,60 +273,63 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
       {summary && !isScheduled && !selectedPlayoffRound && (
         <div className="space-y-5">
           {/* Stats row */}
-          <div className={`grid grid-cols-2 gap-3 ${
+          <div className={`grid grid-cols-2 gap-x-4 gap-y-5 ${
             isCompleted && missedCutPicks > 0 ? "sm:grid-cols-4" :
             isCompleted || missedCutPicks > 0 ? "sm:grid-cols-3" :
             "sm:grid-cols-2"
           }`}>
             <StatCard
-              label="Submission rate"
-              value={`${Math.round(submissionRate)}%`}
-              sub={`${totalPickers} of ${summary.member_count} members`}
-              color={submissionRate === 100 ? "text-green-700" : "text-gray-900"}
+              label="Picks made"
+              value={`${totalPickers} of ${summary.member_count}`}
             />
             {missedCutPicks > 0 && (
               <StatCard
-                label="Missed cut"
-                value={`${missedCutPct}%`}
-                sub={`${missedCutPicks} of ${totalPickers} picks`}
+                label="Missed cuts"
+                value={`${missedCutPicks} of ${totalPickers}`}
               />
             )}
-            <StatCard
-              label="Most popular"
-              value={topPick ? topPick.golfer_name.split(" ").pop()! : "—"}
-              sub={topPick ? `${topPick.pick_count} pick${topPick.pick_count !== 1 ? "s" : ""}` : undefined}
-            />
+            {topPick && (
+              <StatCard
+                label="Most picked"
+                value={topPick.golfer_name.split(" ").pop()!}
+                sub={`${topPick.pick_count} pick${topPick.pick_count !== 1 ? "s" : ""}`}
+              />
+            )}
             {isCompleted && (
               <StatCard
-                label="Avg points"
-                value={avgPoints !== null ? `$${avgPoints.toLocaleString()}` : "—"}
-                sub="per pick submitted"
+                label="Average"
+                value={formatPoints(avgPoints, false)}
+                sub="per pick"
               />
             )}
           </div>
 
+          {totalPickers === 0 && <p className="text-sm text-gray-600">Nobody made a pick for this tournament.</p>}
+
           {/* View toggle */}
-          <div className="flex items-center gap-1 bg-gray-200 rounded-lg p-1 w-fit">
+          {totalPickers > 0 && <div className="flex gap-1">
             <button
               onClick={() => setView("chart")}
-              className={`text-xs font-semibold px-3 py-1 rounded-md transition-colors ${
-                view === "chart" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+              aria-pressed={view === "chart"}
+              className={`min-h-11 px-4 text-sm font-medium rounded-lg transition-colors ${FOCUS} ${
+                view === "chart" ? "bg-green-800 text-white" : "text-gray-700 hover:bg-gray-100"
               }`}
             >
               Chart
             </button>
             <button
               onClick={() => setView("table")}
-              className={`text-xs font-semibold px-3 py-1 rounded-md transition-colors ${
-                view === "table" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+              aria-pressed={view === "table"}
+              className={`min-h-11 px-4 text-sm font-medium rounded-lg transition-colors ${FOCUS} ${
+                view === "table" ? "bg-green-800 text-white" : "text-gray-700 hover:bg-gray-100"
               }`}
             >
               Table
             </button>
-          </div>
+          </div>}
 
           {/* Table view */}
-          {view === "table" && (() => {
+          {totalPickers > 0 && view === "table" && (() => {
             // Flatten picks_by_golfer into one row per picker, sorted by points desc
             // (nulls / no-picks at the bottom).
             type PickRow = {
@@ -375,8 +358,8 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
               userId: m.user_id,
               displayName: m.display_name,
               golferName: null,
-              earningsUsd: noPickPenalty !== 0 ? -noPickPenalty : null,
-              pointsEarned: noPickPenalty !== 0 ? -noPickPenalty : null,
+              earningsUsd: noPickPenalty || null,
+              pointsEarned: noPickPenalty || null, // stored negative, so these rows sort below every pick
             }));
 
             const allRows = [...pickRows, ...noPickRows];
@@ -404,13 +387,13 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
             });
 
             function renderEarningsCell(row: PickRow) {
-              if (!isCompleted) return <span className="text-gray-400">&mdash;</span>;
-              if (row.pointsEarned === null) return <span className="text-gray-400">&mdash;</span>;
+              if (!isCompleted) return <span className="text-gray-600">&mdash;</span>;
+              if (row.pointsEarned === null) return <span className="text-gray-600">&mdash;</span>;
 
               // No-pick penalty row: show negative value in red
               if (row.golferName === null) {
                 return (
-                  <span className="text-red-500 font-semibold">
+                  <span className="text-red-700 font-semibold">
                     {`-$${Math.abs(Math.round(row.pointsEarned)).toLocaleString()}`}
                   </span>
                 );
@@ -423,8 +406,8 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                       {`$${Math.round(row.earningsUsd).toLocaleString()}`}
                     </span>
                     <br />
-                    <span className="text-green-700 text-xs font-medium">
-                      {`${Math.round(row.pointsEarned).toLocaleString()} pts`}
+                    <span className="text-green-800 text-xs font-medium whitespace-nowrap">
+                      {`$${Math.round(row.pointsEarned).toLocaleString()} points`}
                     </span>
                   </div>
                 );
@@ -451,40 +434,41 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
               <div className="rounded-xl border border-gray-200 overflow-hidden">
                 {/* Member search — shown when there are enough members */}
                 {allRows.length > BREAKDOWN_PAGE_SIZE && (
-                <div className="px-3 py-2 border-b border-gray-100 bg-white">
+                <div className="p-2 border-b border-gray-200 bg-white">
                   <ClearableInput
                     value={memberSearch}
                     onChange={(e) => { setMemberSearch(e.target.value); setBreakdownPage(0); }}
                     onClear={() => { setMemberSearch(""); setBreakdownPage(0); }}
                     placeholder="Search members…"
-                    className="w-full text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-green-600 focus:border-green-600"
                   />
                 </div>
                 )}
-                <div className="relative">
                 <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-gradient-to-r from-green-900 to-green-700 text-white">
+                <table className={TABLE}>
+                  <thead className={TABLE_HEAD}>
                     <tr>
-                      <th className="px-4 py-2.5 text-left">
+                      <th className="text-left">
                         <SortButton
                           label="Member"
+                          onGreen
                           active={sortField === "member"}
                           dir={sortDir}
                           onClick={() => handleSort("member")}
                         />
                       </th>
-                      <th className="px-4 py-2.5 text-left">
+                      <th className="text-left">
                         <SortButton
                           label="Golfer"
+                          onGreen
                           active={sortField === "golfer"}
                           dir={sortDir}
                           onClick={() => handleSort("golfer")}
                         />
                       </th>
-                      <th className="px-4 py-2.5 text-right">
+                      <th className="text-right">
                         <SortButton
-                          label={showMultiplier ? `Earnings / Points (×${multiplier})` : "Earnings"}
+                          label={<span>Prize money{showMultiplier && <span className="max-sm:hidden">, {multiplier}× points</span>}</span>}
+                          onGreen
                           active={sortField === "earnings"}
                           dir={sortDir}
                           onClick={() => handleSort("earnings")}
@@ -496,35 +480,30 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                   <tbody>
                     {allRows.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6 text-center text-gray-400">
-                          No picks submitted for this tournament.
+                        <td colSpan={3} className="px-3 sm:px-5 py-6 text-gray-600">
+                          Nobody made a pick for this tournament.
                         </td>
                       </tr>
                     ) : (
-                      visibleRows.map((row, i) => {
+                      visibleRows.map((row) => {
                         const isNoPick = row.golferName === null;
+                        const isMe = row.userId === currentUserId;
                         return (
                           <tr
                             key={row.userId}
-                            className={`border-t border-gray-100 ${
-                              isNoPick
-                                ? "bg-red-50"
-                                : i % 2 === 0
-                                ? "bg-white"
-                                : "bg-gray-50"
-                            }`}
+                            className={`border-t border-gray-200 ${isMe ? `${ROW_MINE} font-bold` : "bg-white font-medium"}`}
                           >
-                            <td className="px-4 py-3 font-medium text-gray-900">
-                              {row.displayName}
+                            <td className="py-3.5 text-gray-900">
+                              {row.displayName}{isMe && <span className="sr-only"> (you)</span>}
                             </td>
-                            <td className="px-4 py-3 text-gray-600">
+                            <td className="py-3.5 text-gray-600">
                               {isNoPick ? (
-                                <span className="italic text-red-400">No pick</span>
+                                <span className="text-red-700">No pick</span>
                               ) : (
                                 row.golferName
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td className="py-3.5 text-right tabular-nums">
                               {renderEarningsCell(row)}
                             </td>
                           </tr>
@@ -534,28 +513,26 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
                   </tbody>
                 </table>
               </div>
-              <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-white to-transparent sm:hidden" />
-              </div>
               {breakdownTotalPages > 1 && (
                 <div className="flex items-center justify-center gap-3 px-4 py-2 border-t border-gray-100 bg-white">
                     <button
                       type="button"
                       onClick={() => setBreakdownPage((p) => Math.max(0, p - 1))}
                       disabled={breakdownPage === 0}
-                      className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
+                      className={`${TEXT_LINK} px-2 disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
-                      ← Prev
+                      Previous
                     </button>
-                    <span className="text-xs text-gray-400 tabular-nums">
+                    <span className="text-sm text-gray-600 tabular-nums">
                       {breakdownPage * BREAKDOWN_PAGE_SIZE + 1}–{Math.min((breakdownPage + 1) * BREAKDOWN_PAGE_SIZE, filteredRows.length)} of {filteredRows.length}{memberSearch ? " results" : ""}
                     </span>
                     <button
                       type="button"
                       onClick={() => setBreakdownPage((p) => Math.min(breakdownTotalPages - 1, p + 1))}
                       disabled={breakdownPage >= breakdownTotalPages - 1}
-                      className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
+                      className={`${TEXT_LINK} px-2 disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
-                      Next →
+                      Next
                     </button>
                 </div>
               )}
@@ -564,26 +541,19 @@ export function TournamentPicksSection({ leagueId }: TournamentPicksSectionProps
           })()}
 
           {/* Chart view */}
-          {view === "chart" && (
-            <div className="bg-white border border-gray-200 rounded-xl p-5">
-              <p className="text-sm font-semibold text-gray-700 mb-4">Pick Distribution</p>
-              {summary.picks_by_golfer.length === 0 ? (
-                <p className="text-gray-400 text-sm text-center py-8">No picks to display.</p>
-              ) : (
-                <PickBarChart
-                  groups={summary.picks_by_golfer}
-                  noPickMembers={summary.no_pick_members.map((m) => m.display_name)}
-                  isCompleted={isCompleted}
-                  myGolferName={
-                    summary.picks_by_golfer.find((g) =>
-                      g.pickers.some((p) => p.user_id === currentUserId)
-                    )?.golfer_name ?? null
-                  }
-                  effectiveMultiplier={selectedTournament?.effective_multiplier}
-                  totalMembers={summary.member_count}
-                />
-              )}
-            </div>
+          {totalPickers > 0 && view === "chart" && (
+            <PickBarChart
+              groups={summary.picks_by_golfer}
+              noPickMembers={summary.no_pick_members.map((m) => m.display_name)}
+              isCompleted={isCompleted}
+              myGolferName={
+                summary.picks_by_golfer.find((g) =>
+                  g.pickers.some((p) => p.user_id === currentUserId)
+                )?.golfer_name ?? null
+              }
+              effectiveMultiplier={selectedTournament?.effective_multiplier}
+              totalMembers={summary.member_count}
+            />
           )}
         </div>
       )}

@@ -16,9 +16,8 @@ Dependency chain for a protected league-manager route:
 
 import logging
 import uuid
-from datetime import UTC, datetime
 
-from fastapi import Cookie, Depends, HTTPException
+from fastapi import Cookie, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
@@ -31,9 +30,11 @@ from app.models import (
     LeagueMemberStatus,
     LeaguePurchase,
     Season,
+    SeasonMember,
     User,
 )
 from app.services.auth import decode_access_token
+from app.services.seasons import active_season, active_year, close_if_over
 
 log = logging.getLogger(__name__)
 
@@ -139,9 +140,66 @@ def get_active_season(
     db: Session = Depends(get_db),
 ) -> Season:
     """Return the active season for the league, or 404 if none exists."""
-    season = db.query(Season).filter_by(league_id=league.id, is_active=True).first()
+    season = active_season(db, league.id)
     if not season:
         raise HTTPException(status_code=404, detail="No active season for this league")
+    return season
+
+
+def get_viewed_season(
+    season: int | None = Query(default=None, description="Year to view. Defaults to the latest."),
+    league: League = Depends(get_league_or_404),
+    db: Session = Depends(get_db),
+) -> Season:
+    """The season a page shows: `?season=2026`, or the active one. For read-only routes."""
+    if season is None:
+        return get_active_season(league, db)
+    row = db.query(Season).filter_by(league_id=league.id, year=season).first()
+    if not row:
+        raise HTTPException(status_code=404, detail=f"This league didn't play in {season}")
+    return row
+
+
+def require_season_viewer(
+    season: int | None = Query(default=None),
+    league: League = Depends(get_league_or_404),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> tuple[League, LeagueMember | None]:
+    """
+    Allow league members, and people who have left to look back at a season they played.
+
+    The membership is None for someone who has left. For read-only routes.
+    """
+    try:
+        return require_league_member(league, current_user, db)
+    except HTTPException:
+        played = season is not None and (
+            db.query(SeasonMember)
+            .join(Season, SeasonMember.season_id == Season.id)
+            .filter(
+                Season.league_id == league.id,
+                Season.year == season,
+                SeasonMember.user_id == current_user.id,
+            )
+            .first()
+        )
+        if not played:
+            raise
+        return league, None
+
+
+def require_open_season(
+    league: League = Depends(get_league_or_404),
+    db: Session = Depends(get_db),
+) -> Season:
+    """The active season, refused once its results are final. For routes that change it."""
+    season = get_active_season(league, db)
+    if close_if_over(db, league, season):
+        raise HTTPException(
+            status_code=422,
+            detail=f"The {season.year} season is over, so this can't change any more.",
+        )
     return season
 
 
@@ -151,47 +209,30 @@ def require_active_purchase(
     db: Session = Depends(get_db),
 ) -> LeaguePurchase | None:
     """
-    Gate league operational features behind an active season purchase.
+    Gate league operational features behind a paid plan for the league's active season.
+
+    The year is the season's, not the calendar's: a finished season stays readable for as
+    long as the league doesn't start another.
 
     Returns None (bypass) when:
       - The league is an admin league (is_admin_league=True), OR
       - The current user is a platform admin.
 
-    Uses denormalized flags on the League row for the common path (zero extra
-    queries). Only falls through to a LeaguePurchase query when the flag is
-    True and the caller needs the actual purchase object (member_limit, tier).
-
-    Raises HTTP 402 when no paid purchase row exists for the current year.
+    Raises HTTP 402 when the active season has no paid purchase.
     """
     if league.is_admin_league or current_user.is_platform_admin:
         return None
 
-    if not league.has_active_purchase:
-        raise HTTPException(
-            status_code=402,
-            detail=(
-                "This league requires an active season pass. Visit the Manage page to purchase."
-            ),
-        )
-
-    # Flag says active — load the actual purchase for callers that need
-    # member_limit or tier info. This is 1 query instead of the previous 2.
-    current_year = datetime.now(UTC).year
     purchase = (
         db.query(LeaguePurchase)
         .filter(
             LeaguePurchase.league_id == league.id,
-            LeaguePurchase.season_year == current_year,
+            LeaguePurchase.season_year == active_year(db, league.id),
             LeaguePurchase.paid_at.isnot(None),
         )
         .first()
     )
     if not purchase:
-        # Flag is stale — the purchase was deleted or expired. Clear the flag
-        # and commit immediately so the correction persists even though we're
-        # about to raise an exception (which may roll back the transaction).
-        league.has_active_purchase = False
-        db.commit()
         raise HTTPException(
             status_code=402,
             detail=(

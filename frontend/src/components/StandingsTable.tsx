@@ -1,70 +1,46 @@
 /**
- * StandingsTable — displays league standings rows.
+ * StandingsTable — the season standings, on the dashboard and the standings page.
  */
 
-import { useNavigate, useParams } from "react-router-dom";
 import type { StandingsRow } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
-import { formatPoints, formatRank, rankClass } from "../utils";
+import { TABLE, TABLE_HEAD } from "../styles";
+import { StandingsTr } from "./leaderboard/StandingsTr";
 
 interface Props {
+  leagueId: string;
+  /** Everyone, best first. */
   rows: StandingsRow[];
-  limit?: number; // show only top N rows (undefined = all)
+  /** The rows of the current page or search. Without it: the top five, then you. */
+  shown?: StandingsRow[];
 }
 
-export function StandingsTable({ rows, limit }: Props) {
+export function StandingsTable({ leagueId, rows, shown }: Props) {
   const currentUserId = useAuthStore((s) => s.user?.id);
-  const { leagueId } = useParams<{ leagueId: string }>();
-  const navigate = useNavigate();
-  const displayed = limit ? rows.slice(0, limit) : rows;
+  const myIndex = rows.findIndex((r) => r.user_id === currentUserId);
+  const visible = shown ?? rows.filter((_, i) => i < 5 || i === myIndex);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200">
-      <table className="min-w-full text-sm">
-        <thead className="bg-gradient-to-r from-green-900 to-green-700 text-white">
+    <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <table className={TABLE}>
+        <thead className={TABLE_HEAD}>
           <tr>
-            <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold w-12">Pos</th>
-            <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">Player</th>
-            <th className="px-4 py-2.5 text-right text-xs uppercase tracking-wider font-semibold">Points</th>
+            <th className="w-14 sm:w-18 text-left">Rank</th>
+            <th className="text-left">Member</th>
+            <th className="hidden sm:table-cell text-right">Behind leader</th>
+            <th className="text-right">Points</th>
           </tr>
         </thead>
         <tbody>
-          {displayed.map((row, i) => {
-            const isMe = row.user_id === currentUserId;
-            const picksHref = leagueId
-              ? isMe
-                ? `/leagues/${leagueId}/picks`
-                : `/leagues/${leagueId}/picks?member=${row.user_id}`
-              : undefined;
-            return (
-              <tr
-                key={row.user_id}
-                onClick={() => picksHref && navigate(picksHref)}
-                className={`border-t border-gray-100 ${picksHref ? "cursor-pointer hover:bg-green-50" : ""} ${
-                  isMe
-                    ? "bg-green-50 border-l-2 border-l-green-400"
-                    : i % 2 === 0
-                    ? "bg-white"
-                    : "bg-gray-50"
-                }`}
-              >
-                <td className={`px-4 py-3 tabular-nums ${rankClass(row.rank)}`}>
-                  {formatRank(row.rank, row.is_tied)}
-                </td>
-                <td className={`px-4 py-3 ${isMe ? "font-semibold" : ""}`}>
-                  {row.display_name}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums font-medium">
-                  <span className="sm:hidden">{formatPoints(row.total_points)}</span>
-                  <span className="hidden sm:inline">{formatPoints(row.total_points, false)}</span>
-                </td>
-              </tr>
-            );
-          })}
-          {displayed.length === 0 && (
+          {visible.map((row, i) => (
+            <StandingsTr key={row.user_id} row={row} leaderPoints={rows[0].total_points} isMe={row.user_id === currentUserId} afterGap={!shown && i === 5 && myIndex > 5} leagueId={leagueId} />
+          ))}
+          {visible.length === 0 && (
             <tr>
-              <td colSpan={3} className="px-4 py-8 text-center text-gray-400 text-sm">
-                No standings yet — picks will appear after tournaments complete.
+              <td colSpan={4} className="px-3 sm:px-5 py-6 text-sm text-gray-600">
+                {rows.length > 0
+                  ? "No members match your search."
+                  : "No standings yet. Points are added when a tournament’s prize money is official."}
               </td>
             </tr>
           )}

@@ -5,6 +5,12 @@ import uuid
 from pydantic import BaseModel
 
 
+class StandingsLastResult(BaseModel):
+    tournament_name: str
+    golfer_name: str | None  # None when the member made no pick
+    points: float  # The league's no_pick_penalty when there was no pick
+
+
 class StandingsRow(BaseModel):
     rank: int
     is_tied: bool  # True when two or more players share this rank (e.g. T2)
@@ -13,6 +19,9 @@ class StandingsRow(BaseModel):
     total_points: float
     pick_count: int
     missed_count: int
+    # Latest fully scored regular-season tournament. Null before the first one,
+    # and for standings cached before this field existed.
+    last_result: StandingsLastResult | None = None
 
 
 class StandingsResponse(BaseModel):

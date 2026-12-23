@@ -40,6 +40,7 @@ class CheckoutSessionCreate(BaseModel):
     league_id: uuid.UUID
     tier: str
     upgrade: bool = False
+    renew: bool = False  # Buys the league's next season
 
 
 class CheckoutSessionOut(BaseModel):
@@ -74,7 +75,7 @@ class LeaguePurchaseEventOut(BaseModel):
     id: uuid.UUID
     tier: str
     amount_cents: int
-    event_type: str  # "purchase" | "upgrade"
+    event_type: str  # "initial" | "purchase" | "upgrade" | "duplicate"
     paid_at: datetime
     paid_by_email: str | None = None
 

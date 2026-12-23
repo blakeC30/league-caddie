@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -65,11 +66,13 @@ class LeagueSummaryTournament(BaseModel):
 
 class LeagueSummaryPick(BaseModel):
     golfer_name: str
+    golfer_pga_tour_id: str | None = None
     is_locked: bool
 
 
 class LeagueSummaryPlayoffPick(BaseModel):
     golfer_name: str
+    golfer_pga_tour_id: str | None = None
     partner_name: str | None = None
 
 
@@ -81,16 +84,30 @@ class LeagueSummaryOut(BaseModel):
     is_tied: bool = False
     total_points: int | None = None
     member_count: int = 0
+    # Added to a member's total per missed week, so zero or negative (same as LeagueOut)
+    no_pick_penalty: int
     # Role
     is_manager: bool = False
     # Current tournament
     current_tournament: LeagueSummaryTournament | None = None
     # Pick for current tournament
     my_pick: LeagueSummaryPick | None = None
+    # A completed tournament (regular season or playoff) still waits for prize money or scoring
+    results_pending: bool = False
     # Playoff
+    has_playoffs: bool = False  # Enabled with a size above 0 this season
     is_playoff_week: bool = False
     is_in_playoffs: bool = False
     my_playoff_picks: list[LeagueSummaryPlayoffPick] = []
+    # "Final", "Semifinal", "Quarterfinal" or "Round N"; null outside a playoff week
+    playoff_round_name: str | None = None
+    # Others in the member's pod this round, without departed members' bye slots
+    playoff_opponents: list[str] = []
+    playoff_rankings_saved: bool = False
+    # Winner of the final; null until the final round is completed
+    playoff_champion_name: str | None = None
+    # This member's own finish, once the final round is completed
+    playoff_result: Literal["champion", "runner_up"] | None = None
     # Pick window
     pick_window_open: bool = False
     # "Picks open after X" message

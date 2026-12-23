@@ -335,15 +335,15 @@ class TestAssignPod2:
         # seed 1 faces seed 8 → both in pod 1
         assert assign_pod_2(1, num_pods) == 1
         assert assign_pod_2(8, num_pods) == 1
-        # seed 2 faces seed 7 → both in pod 2
-        assert assign_pod_2(2, num_pods) == 2
-        assert assign_pod_2(7, num_pods) == 2
-        # seed 3 faces seed 6 → both in pod 3
-        assert assign_pod_2(3, num_pods) == 3
-        assert assign_pod_2(6, num_pods) == 3
-        # seed 4 faces seed 5 → both in pod 4
-        assert assign_pod_2(4, num_pods) == 4
-        assert assign_pod_2(5, num_pods) == 4
+        # seed 4 faces seed 5 → both in pod 2
+        assert assign_pod_2(4, num_pods) == 2
+        assert assign_pod_2(5, num_pods) == 2
+        # seed 2 faces seed 7 → both in pod 3
+        assert assign_pod_2(2, num_pods) == 3
+        assert assign_pod_2(7, num_pods) == 3
+        # seed 3 faces seed 6 → both in pod 4
+        assert assign_pod_2(3, num_pods) == 4
+        assert assign_pod_2(6, num_pods) == 4
 
     def test_four_player_bracket_standard_matchups(self):
         """4-player bracket (2 pods): 1v4, 2v3."""
@@ -357,6 +357,19 @@ class TestAssignPod2:
         """2-player bracket (1 pod): both seeds go into pod 1."""
         assert assign_pod_2(1, 1) == 1
         assert assign_pod_2(2, 1) == 1
+
+    @pytest.mark.parametrize(
+        ("assign", "num_pods"),
+        [(assign_pod_2, 2), (assign_pod_2, 4), (assign_pod_2, 8), (assign_pod, 8)],
+    )
+    def test_top_seeds_meet_as_late_as_possible(self, assign, num_pods):
+        """If every top seed wins, each round pairs best with worst, and the final is 1 v 2."""
+        left = sorted(range(1, num_pods + 1), key=lambda seed: assign(seed, num_pods))
+        while len(left) > 1:
+            # Same pairing as advance_bracket: positions 1+2, 3+4, ...
+            matches = list(zip(left[::2], left[1::2], strict=True))
+            assert all(a + b == len(left) + 1 for a, b in matches)
+            left = [min(match) for match in matches]
 
 
 # ---------------------------------------------------------------------------

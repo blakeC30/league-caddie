@@ -42,9 +42,15 @@ os.environ.setdefault("LEAGUE_CREATION_RESTRICTED", "false")
 os.environ.setdefault("ENVIRONMENT", "test")
 
 import pytest
+import time_machine
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
+
+# Tests make tournaments a few days from today, and a season is one calendar year. Without a
+# fixed date they fail every December and January. Starts here so that dates set while test
+# files are being imported use it too.
+time_machine.travel("2026-06-17T12:00:00+00:00").start()
 
 BASE_TEST_DB_URL = os.environ.get(
     "TEST_DATABASE_URL",

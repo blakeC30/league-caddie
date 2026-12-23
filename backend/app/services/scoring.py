@@ -24,12 +24,11 @@ from datetime import UTC
 
 from sqlalchemy import and_, select, update
 from sqlalchemy import func as sqlfunc
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.models import (
+    Golfer,
     League,
-    LeagueMember,
-    LeagueMemberStatus,
     LeagueTournament,
     Pick,
     PlayoffConfig,
@@ -39,6 +38,7 @@ from app.models import (
     TournamentEntry,
     TournamentStatus,
 )
+from app.services.seasons import close_if_over, in_season, season_members
 
 log = logging.getLogger(__name__)
 
@@ -196,7 +196,8 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
     Return standings rows for a league season, sorted best to worst.
 
     Each row is a dict with:
-      user_id, display_name, total_points, pick_count, missed_count
+      user_id, display_name, total_points, pick_count, missed_count, last_result
+    (last_result is absent before the first scored tournament and in older caches)
 
     Results are cached on the Season row for up to 5 minutes to avoid
     recomputing O(N×M) on every page load. The cache is explicitly
@@ -216,6 +217,8 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
         return season.standings_cache
 
     log.info("Calculating standings: league=%s season=%d", str(league.id), season.year)
+    closed = close_if_over(db, league, season)
+    no_pick_penalty = season.no_pick_penalty if closed else league.no_pick_penalty
     # Only count tournaments the league admin explicitly added to the schedule
     # AND that have completed. This lets leagues start mid-season and handles
     # weeks with multiple simultaneous events.
@@ -229,8 +232,7 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
         .filter(
             Tournament.id.in_(scheduled_ids_subq),
             Tournament.status == TournamentStatus.COMPLETED.value,
-            Tournament.start_date >= datetime.date(season.year, 1, 1),
-            Tournament.start_date <= datetime.date(season.year, 12, 31),
+            in_season(season),
         )
         .all()
     )
@@ -271,13 +273,8 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
             )
             completed_ids -= pending_ids
 
-    # Only approved members appear in standings — pending requests are excluded.
-    members = (
-        db.query(LeagueMember)
-        .filter_by(league_id=league.id, status=LeagueMemberStatus.APPROVED.value)
-        .options(joinedload(LeagueMember.user))
-        .all()
-    )
+    # Approved members only. A finished season has its own list.
+    members = season_members(db, season)
 
     if not completed_ids:
         # Season hasn't started yet — everyone tied at 0.
@@ -295,6 +292,7 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
             for m in members
         ]
         pre_season.sort(key=lambda x: x["joined_at"])
+        db.commit()  # Keeps the season closed if that just happened.
         return pre_season
 
     # Aggregate picks per user in SQL — avoids loading 15,000+ Pick ORM objects.
@@ -318,6 +316,36 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
     )
     stats_by_user = {row.user_id: row for row in pick_stats}
 
+    # Latest tournament with every pick scored, for each row's last_result.
+    unscored_ids = {
+        row.tournament_id
+        for row in db.query(Pick.tournament_id)
+        .filter(
+            Pick.league_id == league.id,
+            Pick.season_id == season.id,
+            Pick.tournament_id.in_(completed_ids),
+            Pick.points_earned.is_(None),
+        )
+        .distinct()
+    }
+    last_tournament = max(
+        (t for t in season_tournaments if t.id in completed_ids - unscored_ids),
+        key=lambda t: t.start_date,
+        default=None,
+    )
+    last_picks: dict = {}
+    if last_tournament:
+        last_picks = {
+            row.user_id: row
+            for row in db.query(Pick.user_id, Pick.points_earned, Golfer.name)
+            .join(Golfer, Golfer.id == Pick.golfer_id)
+            .filter(
+                Pick.league_id == league.id,
+                Pick.season_id == season.id,
+                Pick.tournament_id == last_tournament.id,
+            )
+        }
+
     standings = []
     for member in members:
         row = stats_by_user.get(member.user_id)
@@ -331,7 +359,16 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
             best_week = 0.0
 
         missed_count = completed_count - pick_count
-        total_points = sum_points + missed_count * league.no_pick_penalty
+        total_points = sum_points + missed_count * no_pick_penalty
+
+        last_result = None
+        if last_tournament:
+            last_pick = last_picks.get(member.user_id)
+            last_result = {
+                "tournament_name": last_tournament.name,
+                "golfer_name": last_pick.name if last_pick else None,
+                "points": last_pick.points_earned if last_pick else no_pick_penalty,
+            }
 
         standings.append(
             {
@@ -342,6 +379,7 @@ def calculate_standings(db: Session, league: League, season: Season) -> list[dic
                 "missed_count": missed_count,
                 "best_week": best_week,
                 "joined_at": member.joined_at,
+                "last_result": last_result,
             }
         )
 

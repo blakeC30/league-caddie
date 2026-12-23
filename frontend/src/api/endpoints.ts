@@ -24,6 +24,8 @@ export interface League {
   accepting_requests: boolean;
   auto_accept_requests: boolean;
   created_at: string;
+  /** The latest season's year. null for a league without one. */
+  season_year: number | null;
 }
 
 export interface LeagueMember {
@@ -113,6 +115,8 @@ export interface StandingsRow {
   total_points: number;
   pick_count: number;
   missed_count: number;
+  /** Latest scored regular-season tournament. */
+  last_result?: { tournament_name: string; golfer_name: string | null; points: number } | null;
 }
 
 export interface LeagueJoinPreview {
@@ -125,6 +129,27 @@ export interface LeagueJoinPreview {
   accepting_requests: boolean;
   /** true when the league auto-accepts join requests */
   auto_accept_requests: boolean;
+  /** The year of a season that is over, until the league starts its next one. Nobody can join then. */
+  finished_season: number | null;
+}
+
+/** GET /leagues/{id}/renewal: whether the league can start its next season. */
+export interface Renewal {
+  season_year: number;
+  season_over: boolean;
+  /** null while next year's schedule isn't out */
+  next_season_year: number | null;
+  member_count: number;
+  tier: string | null;
+  /** Admin leagues don't pay. */
+  is_free: boolean;
+}
+
+/** A season finished in a league the user has left. */
+export interface PastLeague {
+  league_id: string;
+  name: string;
+  season_year: number;
 }
 
 export interface LeagueRequestOut {
@@ -294,7 +319,7 @@ export interface LeaguePurchaseEvent {
   id: string;
   tier: string;
   amount_cents: number;
-  event_type: string;  // "purchase" | "upgrade"
+  event_type: string;  // "purchase" | "upgrade" | "duplicate" | "initial"
   paid_at: string;
   paid_by_email: string | null;
 }
@@ -305,6 +330,8 @@ export interface LeaguePurchaseEvent {
 
 export interface AppConfig {
   league_creation_restricted: boolean;
+  /** The year a new league would play. null while next season's schedule isn't out. */
+  season_on_sale: number | null;
 }
 
 export const configApi = {
@@ -356,11 +383,13 @@ export interface LeagueSummaryTournament {
 
 export interface LeagueSummaryPick {
   golfer_name: string;
+  golfer_pga_tour_id?: string | null;
   is_locked: boolean;
 }
 
 export interface LeagueSummaryPlayoffPick {
   golfer_name: string;
+  golfer_pga_tour_id?: string | null;
   partner_name: string | null;
 }
 
@@ -374,6 +403,17 @@ export interface LeagueSummary {
   is_manager: boolean;
   current_tournament: LeagueSummaryTournament | null;
   my_pick: LeagueSummaryPick | null;
+  no_pick_penalty?: number;
+  playoff_champion_name?: string | null;
+  /** "Semifinal", "Final", "Round 1". */
+  playoff_round_name?: string | null;
+  playoff_opponents?: string[];
+  playoff_rankings_saved?: boolean;
+  /** How the member did in the finished playoffs. Null for anyone who didn't reach the final. */
+  playoff_result?: "champion" | "runner_up" | null;
+  has_playoffs?: boolean;
+  /** A finished tournament isn't scored yet. Can stay true until a manager advances the playoff round. */
+  results_pending?: boolean;
   is_playoff_week: boolean;
   is_in_playoffs: boolean;
   my_playoff_picks: LeagueSummaryPlayoffPick[];
@@ -392,6 +432,9 @@ export const usersApi = {
 
   myLeagues: () =>
     api.get<League[]>("/users/me/leagues").then((r) => r.data),
+
+  pastLeagues: () =>
+    api.get<PastLeague[]>("/users/me/past-leagues").then((r) => r.data),
 
   leagueSummaries: () =>
     api.get<LeagueSummary[]>("/users/me/league-summaries").then((r) => r.data),
@@ -422,8 +465,19 @@ export const leaguesApi = {
   create: (name: string, no_pick_penalty?: number, auto_accept_requests?: boolean) =>
     api.post<League>("/leagues", { name, no_pick_penalty, auto_accept_requests }).then((r) => r.data),
 
-  get: (leagueId: string) =>
-    api.get<League>(`/leagues/${leagueId}`).then((r) => r.data),
+  /** Reads take a past season's year. Without one they return the league's latest season. */
+  get: (leagueId: string, season?: number) =>
+    api.get<League>(`/leagues/${leagueId}`, { params: { season } }).then((r) => r.data),
+
+  pastSeasons: (leagueId: string) =>
+    api.get<number[]>(`/leagues/${leagueId}/seasons`).then((r) => r.data),
+
+  renewal: (leagueId: string) =>
+    api.get<Renewal>(`/leagues/${leagueId}/renewal`).then((r) => r.data),
+
+  /** Admin leagues only. Others start their next season by paying. */
+  renew: (leagueId: string) =>
+    api.post<League>(`/leagues/${leagueId}/renew`).then((r) => r.data),
 
   update: (leagueId: string, data: { name?: string; no_pick_penalty?: number; accepting_requests?: boolean; auto_accept_requests?: boolean }) =>
     api.patch<League>(`/leagues/${leagueId}`, data).then((r) => r.data),
@@ -464,8 +518,8 @@ export const leaguesApi = {
   denyRequest: (leagueId: string, userId: string) =>
     api.delete(`/leagues/${leagueId}/requests/${userId}`).then((r) => r.data),
 
-  getTournaments: (leagueId: string) =>
-    api.get<LeagueTournamentOut[]>(`/leagues/${leagueId}/tournaments`).then((r) => r.data),
+  getTournaments: (leagueId: string, season?: number) =>
+    api.get<LeagueTournamentOut[]>(`/leagues/${leagueId}/tournaments`, { params: { season } }).then((r) => r.data),
 
   updateTournaments: (leagueId: string, tournaments: { tournament_id: string; multiplier: number | null }[]) =>
     api.put<LeagueTournamentOut[]>(`/leagues/${leagueId}/tournaments`, { tournaments }).then((r) => r.data),
@@ -488,8 +542,8 @@ export const leaguesApi = {
 // ---------------------------------------------------------------------------
 
 export const tournamentsApi = {
-  list: (status?: Tournament["status"]) =>
-    api.get<Tournament[]>("/tournaments", { params: status ? { status } : {} }).then((r) => r.data),
+  list: (status?: Tournament["status"], year?: number) =>
+    api.get<Tournament[]>("/tournaments", { params: { status, year } }).then((r) => r.data),
 
   get: (id: string) =>
     api.get<Tournament>(`/tournaments/${id}`).then((r) => r.data),
@@ -531,15 +585,15 @@ export const picksApi = {
   change: (leagueId: string, pickId: string, golfer_id: string) =>
     api.patch<Pick>(`/leagues/${leagueId}/picks/${pickId}`, { golfer_id }).then((r) => r.data),
 
-  mine: (leagueId: string) =>
-    api.get<Pick[]>(`/leagues/${leagueId}/picks/mine`).then((r) => r.data),
+  mine: (leagueId: string, season?: number) =>
+    api.get<Pick[]>(`/leagues/${leagueId}/picks/mine`, { params: { season } }).then((r) => r.data),
 
-  all: (leagueId: string, userId?: string) =>
-    api.get<Pick[]>(`/leagues/${leagueId}/picks`, { params: userId ? { user_id: userId } : undefined }).then((r) => r.data),
+  all: (leagueId: string, userId?: string, season?: number) =>
+    api.get<Pick[]>(`/leagues/${leagueId}/picks`, { params: { user_id: userId, season } }).then((r) => r.data),
 
-  tournamentSummary: (leagueId: string, tournamentId: string) =>
+  tournamentSummary: (leagueId: string, tournamentId: string, season?: number) =>
     api
-      .get<TournamentPicksSummary>(`/leagues/${leagueId}/picks/tournament/${tournamentId}`)
+      .get<TournamentPicksSummary>(`/leagues/${leagueId}/picks/tournament/${tournamentId}`, { params: { season } })
       .then((r) => r.data),
 
   // Manager-only: create, replace, or delete any member's pick for a tournament.
@@ -559,8 +613,8 @@ export const picksApi = {
 // ---------------------------------------------------------------------------
 
 export const standingsApi = {
-  get: (leagueId: string) =>
-    api.get<StandingsResponse>(`/leagues/${leagueId}/standings`).then((r) => r.data),
+  get: (leagueId: string, season?: number) =>
+    api.get<StandingsResponse>(`/leagues/${leagueId}/standings`, { params: { season } }).then((r) => r.data),
 };
 
 // ---------------------------------------------------------------------------
@@ -571,9 +625,14 @@ export const stripeApi = {
   getPricing: () =>
     api.get<PricingTier[]>("/stripe/pricing").then((r) => r.data),
 
-  createCheckoutSession: (league_id: string, tier: string, upgrade = false) =>
+  createCheckoutSession: (league_id: string, tier: string, kind?: "upgrade" | "renew") =>
     api
-      .post<{ url: string }>("/stripe/create-checkout-session", { league_id, tier, upgrade })
+      .post<{ url: string }>("/stripe/create-checkout-session", {
+        league_id,
+        tier,
+        upgrade: kind === "upgrade",
+        renew: kind === "renew",
+      })
       .then((r) => r.data),
 
   createLeagueCheckout: (name: string, no_pick_penalty: number, tier: string, auto_accept_requests?: boolean) =>
@@ -759,8 +818,8 @@ export const adminApi = {
 // ---------------------------------------------------------------------------
 
 export const playoffApi = {
-  getConfig: (leagueId: string) =>
-    api.get<PlayoffConfigOut>(`/leagues/${leagueId}/playoff/config`).then((r) => r.data),
+  getConfig: (leagueId: string, season?: number) =>
+    api.get<PlayoffConfigOut>(`/leagues/${leagueId}/playoff/config`, { params: { season } }).then((r) => r.data),
 
   createConfig: (leagueId: string, data: PlayoffConfigCreate) =>
     api.post<PlayoffConfigOut>(`/leagues/${leagueId}/playoff/config`, data).then((r) => r.data),
@@ -770,8 +829,8 @@ export const playoffApi = {
 
 
 
-  getBracket: (leagueId: string) =>
-    api.get<BracketOut>(`/leagues/${leagueId}/playoff/bracket`).then((r) => r.data),
+  getBracket: (leagueId: string, season?: number) =>
+    api.get<BracketOut>(`/leagues/${leagueId}/playoff/bracket`, { params: { season } }).then((r) => r.data),
 
   openDraft: (leagueId: string, roundId: number) =>
     api.post<PlayoffRoundOut>(`/leagues/${leagueId}/playoff/rounds/${roundId}/open`).then((r) => r.data),
@@ -813,6 +872,6 @@ export const playoffApi = {
   getMyPod: (leagueId: string) =>
     api.get<MyPlayoffPodOut>(`/leagues/${leagueId}/playoff/my-pod`).then((r) => r.data),
 
-  getMyPicks: (leagueId: string) =>
-    api.get<PlayoffTournamentPickOut[]>(`/leagues/${leagueId}/playoff/my-picks`).then((r) => r.data),
+  getMyPicks: (leagueId: string, season?: number) =>
+    api.get<PlayoffTournamentPickOut[]>(`/leagues/${leagueId}/playoff/my-picks`, { params: { season } }).then((r) => r.data),
 };

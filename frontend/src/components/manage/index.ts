@@ -2,6 +2,7 @@ export { InviteLinkSection } from "./InviteLinkSection";
 export { LeagueSettingsSection } from "./LeagueSettingsSection";
 export { JoinRequestsSection } from "./JoinRequestsSection";
 export { MembersSection } from "./MembersSection";
+export { MultiplierPicker } from "./MultiplierPicker";
 export { TournamentScheduleSection } from "./TournamentScheduleSection";
 export { PlayoffConfigSection } from "./PlayoffConfigSection";
 export { RevisePickSection } from "./RevisePickSection";

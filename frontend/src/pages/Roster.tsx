@@ -1,29 +1,32 @@
 /**
  * Roster — displays all league members with name and contact details.
- * Searchable and paginated (50 per page).
+ * Searchable and paginated (25 per page).
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ClearableInput } from "../components/ClearableInput";
-import { useRoster, useLeagueMembers } from "../hooks/useLeague";
-import { useAuthStore } from "../store/authStore";
+import { LoadError } from "../components/LoadError";
+import { PlanRequired } from "../components/PlanRequired";
+import { useRoster, useIsManager, useLeaguePurchase } from "../hooks/useLeague";
 import { RosterSkeleton } from "../components/Skeleton";
+import { BUTTON_SECONDARY, CARD, PAGE_TITLE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+
+const TD = "py-3.5";
 
 const PAGE_SIZE = 25;
 
 export function Roster() {
   const { leagueId } = useParams<{ leagueId: string }>();
-  const { data: roster, isLoading } = useRoster(leagueId!);
-  const { data: members } = useLeagueMembers(leagueId!);
-  const currentUser = useAuthStore((s) => s.user);
-  const isManager = members?.some((m) => m.user_id === currentUser?.id && m.role === "manager") ?? false;
+  const { data: roster, isLoading, isError, refetch } = useRoster(leagueId!);
+  const { data: purchase, isLoading: purchaseLoading } = useLeaguePurchase(leagueId ?? "");
+  const isManager = useIsManager(leagueId!);
   const showEmails = isManager && roster?.some((m) => m.email != null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
   useEffect(() => {
-    document.title = "Roster — League Caddie";
+    document.title = "League Roster — League Caddie";
   }, []);
 
   // Reset to page 1 when search changes
@@ -35,9 +38,7 @@ export function Roster() {
     () =>
       roster
         ? [...roster].sort((a, b) =>
-            a.display_name
-              .trim()
-              .localeCompare(b.display_name.trim(), undefined, { sensitivity: "base" }),
+            a.display_name.trim().localeCompare(b.display_name.trim(), undefined, { sensitivity: "base" }),
           )
         : [],
     [roster],
@@ -49,8 +50,7 @@ export function Roster() {
     return sorted.filter(
       (m) =>
         m.display_name.toLowerCase().includes(q) ||
-        m.first_name.toLowerCase().includes(q) ||
-        m.last_name.toLowerCase().includes(q) ||
+        `${m.first_name} ${m.last_name}`.toLowerCase().includes(q) ||
         (m.email && m.email.toLowerCase().includes(q)),
     );
   }, [sorted, search]);
@@ -58,154 +58,98 @@ export function Roster() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+  // Purchase gate — before errors, because the requests are refused without a plan
+  if (!purchaseLoading && purchase !== undefined && !purchase?.paid_at) {
+    return <PlanRequired leagueId={leagueId!} />;
+  }
+
   if (isLoading) {
     return <RosterSkeleton />;
   }
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <Link
-          to={`/leagues/${leagueId}`}
-          className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-green-700 mb-3 transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
-          </svg>
-          Dashboard
-        </Link>
-        <p className="text-xs font-bold uppercase tracking-[0.15em] text-green-700 mb-1">
-          League Members
-        </p>
-        <h1 className="text-3xl font-bold text-gray-900">Roster</h1>
-      </div>
-
-      {/* Search + count */}
-      {sorted.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
-          <div className="w-full sm:w-72">
-            <ClearableInput
-              placeholder="Search members..."
-              aria-label="Search members"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onClear={() => setSearch("")}
-              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-600 focus:border-transparent transition-shadow"
-            />
-          </div>
-          <p className="text-sm text-gray-500">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h1 className={PAGE_TITLE}>League Roster</h1>
+        {sorted.length > 0 && (
+          <p role="status" className="text-sm text-gray-600">
             {filtered.length === sorted.length
-              ? `${sorted.length} members`
+              ? `${sorted.length} ${sorted.length === 1 ? "member" : "members"}`
               : `${filtered.length} of ${sorted.length} members`}
           </p>
+        )}
+      </div>
+
+      {sorted.length > 0 && (
+        <div className="w-full sm:w-72">
+          <ClearableInput
+            placeholder="Search members"
+            aria-label="Search members"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onClear={() => setSearch("")}
+          />
         </div>
       )}
 
-      {/* Table */}
-      {sorted.length === 0 ? (
-        <div className="bg-gray-50 rounded-2xl border border-gray-200 p-16 text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-gray-200 flex items-center justify-center mx-auto">
-            <svg className="w-6 h-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128H9m6 0a5.972 5.972 0 0 0-.786-3.07M9 19.128v-.003c0-1.113.285-2.16.786-3.07M9 19.128H3.375a4.125 4.125 0 0 1 7.533-2.493M9 19.128a5.972 5.972 0 0 1 .786-3.07m5.428 0a6.002 6.002 0 0 0-6.428 0M12 12.75a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
-            </svg>
-          </div>
-          <p className="font-semibold text-gray-700">No members yet</p>
-          <p className="text-sm text-gray-400">Invite people to join this league to see them here.</p>
+      {isError ? (
+        <LoadError what="the roster" onRetry={refetch} />
+      ) : sorted.length === 0 ? (
+        <div className={`${CARD} space-y-1`}>
+          <h2 className={SECTION_TITLE}>No members yet</h2>
+          {isManager && (
+            <p className="text-sm text-gray-600">
+              Share the invite link from the{" "}
+              <Link to={`/leagues/${leagueId}/manage`} className={TEXT_LINK}>Manage page</Link>.
+            </p>
+          )}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-gray-50 rounded-2xl border border-gray-200 p-10 text-center">
-          <p className="text-sm text-gray-500">No members match "{search}"</p>
-        </div>
+        <p className="text-sm text-gray-600 break-words">No members match "{search}".</p>
       ) : (
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          {/* Phones scroll the table sideways */}
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[560px]">
-              <thead className="bg-gradient-to-r from-green-900 to-green-700 text-white">
+            <table className={`${TABLE} min-w-[600px]`}>
+              <thead className={TABLE_HEAD}>
                 <tr>
-                  <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">
-                    Display Name
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">
-                    First Name
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">
-                    Last Name
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">
-                    Role
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">
-                    Joined
-                  </th>
-                  {showEmails && (
-                    <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">
-                      Email
-                    </th>
-                  )}
+                  <th className="text-left">Display name</th>
+                  <th className="text-left">First name</th>
+                  <th className="text-left">Last name</th>
+                  <th className="text-left">Role</th>
+                  <th className="text-left">Joined</th>
+                  {showEmails && <th className="text-left">Email</th>}
                 </tr>
               </thead>
-              <tbody>
-                {paginated.map((member, i) => (
-                  <tr
-                    key={member.user_id}
-                    className={`border-t border-gray-100 ${i % 2 !== 0 ? "bg-gray-50" : "bg-white"}`}
-                  >
-                    <td className="px-4 py-3 font-medium text-gray-900">
-                      {member.display_name}
+              <tbody className="divide-y divide-gray-200">
+                {paginated.map((m) => (
+                  <tr key={m.user_id} className="even:bg-gray-50">
+                    <td className={`${TD} font-medium text-gray-900`}>{m.display_name}</td>
+                    <td className={`${TD} text-gray-700`}>{m.first_name || "—"}</td>
+                    <td className={`${TD} text-gray-700`}>{m.last_name || "—"}</td>
+                    <td className={`${TD} ${m.role === "manager" ? "font-semibold text-green-800" : "text-gray-600"}`}>
+                      {m.role === "manager" ? "Manager" : "Member"}
                     </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {member.first_name || <span className="text-gray-300">—</span>}
+                    <td className={`${TD} text-gray-600 whitespace-nowrap`}>
+                      {m.joined_at ? new Date(m.joined_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-gray-700">
-                      {member.last_name || <span className="text-gray-300">—</span>}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                          member.role === "manager"
-                            ? "bg-green-100 text-green-800"
-                            : "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {member.role === "manager" ? "Manager" : "Member"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-400 whitespace-nowrap">
-                      {member.joined_at ? new Date(member.joined_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : <span className="text-gray-300">—</span>}
-                    </td>
-                    {showEmails && (
-                      <td className="px-4 py-3 text-gray-500 whitespace-nowrap">
-                        {member.email}
-                      </td>
-                    )}
+                    {showEmails && <td className={`${TD} text-gray-600 whitespace-nowrap`}>{m.email}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 px-4 py-3 border-t border-gray-100 bg-gray-50">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                ← Prev
+            <div className="flex items-center justify-between sm:justify-center gap-4 border-t border-gray-200 bg-gray-50 px-3 sm:px-5 py-3">
+              <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className={BUTTON_SECONDARY}>
+                Previous
               </button>
-              <span className="text-xs text-gray-400 tabular-nums">
+              <span className="text-sm text-gray-600 tabular-nums">
                 {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length}
               </span>
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                Next →
+              <button type="button" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className={BUTTON_SECONDARY}>
+                Next
               </button>
             </div>
           )}

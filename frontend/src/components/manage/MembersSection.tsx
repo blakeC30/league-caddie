@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import type { LeagueMember, LeaguePurchaseStatus, User } from "../../api/endpoints";
 import { ClearableInput } from "../ClearableInput";
 import { useRemoveMember, useUpdateMemberRole } from "../../hooks/useLeague";
-import { MembersTableSkeleton } from "../Skeleton";
-import { SectionIcon, type ConfirmModalState } from "./shared";
+import { MembersListSkeleton } from "../Skeleton";
+import { BUTTON_DANGER, BUTTON_SECONDARY, CARD, ROW_MINE, SECTION_LINK, SECTION_TITLE, TABLE, TABLE_HEAD } from "../../styles";
+import type { ConfirmModalState } from "./shared";
 
 export interface MembersSectionProps {
   leagueId: string;
@@ -12,6 +13,8 @@ export interface MembersSectionProps {
   isManager: boolean;
   currentUser: User | null;
   purchase: LeaguePurchaseStatus | null | undefined;
+  /** Removing someone then keeps their picks and results. */
+  seasonOver: boolean;
   onConfirm: (modal: ConfirmModalState) => void;
 }
 
@@ -24,6 +27,7 @@ export function MembersSection({
   isManager,
   currentUser,
   purchase,
+  seasonOver,
   onConfirm,
 }: MembersSectionProps) {
   const updateRole = useUpdateMemberRole(leagueId);
@@ -62,149 +66,129 @@ export function MembersSection({
     setPage(0);
   };
 
+  // The buttons need the room while editing, so the narrower screens drop the other columns.
+  const nameCell = membersEditing ? "hidden lg:table-cell" : "";
+  const detailCell = membersEditing ? "hidden sm:table-cell" : "";
+
+  const memberLimit = purchase?.member_limit ?? 500;
+  const fill = (members?.length ?? 0) / memberLimit;
+
   return (
-    <section className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <SectionIcon>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
-            </svg>
-          </SectionIcon>
-          <h2 className="text-base font-bold text-gray-900">League Members</h2>
-          {members && purchase && (() => {
-            const pct = members.length / (purchase.member_limit ?? 500);
-            const colors =
-              pct >= 1
-                ? "bg-red-100 text-red-700"
-                : pct >= 0.8
-                ? "bg-amber-100 text-amber-700"
-                : "bg-green-100 text-green-700";
-            return (
-              <span className="relative group">
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${colors}`}>
-                  <span className="sm:hidden">{members.length}/{purchase.member_limit}</span>
-                  <span className="hidden sm:inline">{members.length} / {purchase.member_limit} members</span>
-                </span>
-                <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block whitespace-nowrap rounded-lg bg-gray-800 px-2.5 py-1.5 text-xs text-white z-20 shadow-lg">
-                  {members.length} of {purchase.member_limit} member slots used
-                </span>
-              </span>
-            );
-          })()}
+    <section className={`${CARD} space-y-4`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className={SECTION_TITLE}>Members</h2>
+          {members && purchase && (
+            <p className={`text-sm tabular-nums ${fill >= 1 ? "text-red-700" : fill >= 0.8 ? "font-semibold text-gray-900" : "text-gray-600"}`}>
+              {members.length} of {memberLimit} places used
+            </p>
+          )}
         </div>
         {isManager && (
-          membersEditing ? (
-            <button
-              onClick={() => setMembersEditing(false)}
-              className="text-sm font-semibold text-green-700 hover:text-green-900 transition-colors"
-            >
-              Done
-            </button>
-          ) : (
-            <button
-              onClick={() => setMembersEditing(true)}
-              className="text-sm font-semibold text-green-700 hover:text-green-900 transition-colors"
-            >
-              Edit
-            </button>
-          )
+          <button
+            type="button"
+            aria-label={membersEditing ? "Done editing members" : "Edit members"}
+            onClick={() => setMembersEditing(!membersEditing)}
+            className={SECTION_LINK}
+          >
+            {membersEditing ? "Done" : "Edit"}
+          </button>
         )}
       </div>
 
       {/* Search — only shown when there are enough members to warrant it */}
       {(members?.length ?? 0) > 10 && (
         <ClearableInput
-          placeholder="Search members…"
+          placeholder="Search members"
+          aria-label="Search members"
           value={search}
           onChange={(e) => handleSearchChange(e.target.value)}
           onClear={() => handleSearchChange("")}
-          className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
         />
       )}
 
+      {updateRole.isError && (
+        <p role="alert" className="text-sm text-red-700">The role wasn't changed. Try again.</p>
+      )}
+      {removeMember.isError && (
+        <p role="alert" className="text-sm text-red-700">The member wasn't removed. Try again.</p>
+      )}
+
       {isLoading ? (
-        <MembersTableSkeleton />
+        <MembersListSkeleton />
+      ) : pagedMembers.length === 0 ? (
+        <p className="text-sm text-gray-600">
+          {search ? "No members match your search." : "No members yet."}
+        </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-100">
-          <table className="min-w-[640px] w-full text-sm">
-            <thead className="bg-gradient-to-r from-green-900 to-green-700 text-white">
-              <tr>
-                <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">Display Name</th>
-                <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">First</th>
-                <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">Last</th>
-                <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold whitespace-nowrap">Email</th>
-                <th className="px-4 py-2.5 text-left text-xs uppercase tracking-wider font-semibold">Role</th>
-                {membersEditing && (
-                  <th className="px-4 py-2.5 text-right text-xs uppercase tracking-wider font-semibold">Actions</th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {pagedMembers.length === 0 ? (
+        <div className="border border-gray-200 rounded-lg overflow-hidden">
+          {/* Phones scroll the table sideways */}
+          <div className="overflow-x-auto">
+            <table className={`${TABLE} ${membersEditing ? "" : "min-w-[640px]"}`}>
+              <thead className={TABLE_HEAD}>
                 <tr>
-                  <td colSpan={membersEditing ? 6 : 5} className="px-4 py-8 text-center text-gray-400 text-sm">
-                    {search ? "No members match your search." : "No members yet."}
-                  </td>
+                  <th className="text-left">Display name</th>
+                  <th className={`text-left ${nameCell}`}>First name</th>
+                  <th className={`text-left ${nameCell}`}>Last name</th>
+                  <th className={`text-left ${detailCell}`}>Email</th>
+                  <th className={`text-left ${detailCell}`}>Role</th>
+                  {membersEditing && <th className="text-right">Actions</th>}
                 </tr>
-              ) : (
-                pagedMembers.map((m) => {
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {pagedMembers.map((m) => {
                   const isMe = m.user_id === currentUser?.id;
+                  const isRowManager = m.role === "manager";
                   return (
-                    <tr key={m.user_id} className={isMe ? "bg-green-50" : "hover:bg-gray-50"}>
-                      <td className="px-4 py-3 font-medium text-gray-900">
+                    <tr key={m.user_id} className={isMe ? ROW_MINE : ""}>
+                      <td className={`py-3.5 text-gray-900 break-words ${isMe ? "font-bold" : "font-medium"}`}>
                         {m.user.display_name}
+                        {isMe && <span className="sr-only"> (you)</span>}
                       </td>
-                      <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
-                        {m.user.first_name || <span className="text-gray-300">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
-                        {m.user.last_name || <span className="text-gray-300">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{m.user.email}</td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                            m.role === "manager"
-                              ? "bg-green-100 text-green-800"
-                              : "bg-gray-100 text-gray-600"
-                          }`}
-                        >
-                          {m.role === "manager" ? "Manager" : "Member"}
-                        </span>
+                      <td className={`py-3.5 text-gray-700 ${nameCell}`}>{m.user.first_name || "—"}</td>
+                      <td className={`py-3.5 text-gray-700 ${nameCell}`}>{m.user.last_name || "—"}</td>
+                      <td className={`py-3.5 text-gray-600 ${membersEditing ? "break-all" : "whitespace-nowrap"} ${detailCell}`}>{m.user.email}</td>
+                      <td className={`py-3.5 ${isRowManager ? "font-semibold text-green-800" : "text-gray-600"} ${detailCell}`}>
+                        {isRowManager ? "Manager" : "Member"}
                       </td>
                       {membersEditing && (
-                        <td className="px-4 py-3 text-right">
+                        <td className="py-2">
                           {!isMe && (
-                            <div className="flex items-center justify-end gap-3">
+                            <div className="flex flex-col sm:flex-row sm:justify-end gap-2 whitespace-nowrap">
                               <button
+                                type="button"
+                                aria-label={isRowManager ? `Remove manager role from ${m.user.display_name}` : `Make ${m.user.display_name} a manager`}
                                 onClick={() =>
                                   onConfirm({
-                                    title: m.role === "manager" ? "Revoke manager role" : "Make manager",
-                                    message: m.role === "manager"
-                                      ? `Revoke manager role from ${m.user.display_name}? They will become a regular member.`
-                                      : `Make ${m.user.display_name} a league manager? They will be able to manage members, settings, and the schedule.`,
-                                    confirmLabel: m.role === "manager" ? "Revoke role" : "Make manager",
-                                    onConfirm: () => updateRole.mutate({ userId: m.user_id, role: m.role === "manager" ? "member" : "manager" }),
+                                    title: isRowManager ? "Remove manager role?" : `Make ${m.user.display_name} a manager?`,
+                                    message: isRowManager
+                                      ? `${m.user.display_name} stays in the league as a member.`
+                                      : "They will be able to manage members, settings and the schedule.",
+                                    confirmLabel: isRowManager ? "Remove role" : "Make manager",
+                                    onConfirm: () => updateRole.mutate({ userId: m.user_id, role: isRowManager ? "member" : "manager" }),
                                   })
                                 }
                                 disabled={updateRole.isPending}
-                                className="text-xs font-medium text-blue-600 hover:underline transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className={BUTTON_SECONDARY}
                               >
-                                {updateRole.isPending ? "Updating…" : m.role === "manager" ? "Revoke manager role" : "Make manager"}
+                                {updateRole.isPending ? "Updating…" : isRowManager ? "Remove manager role" : "Make manager"}
                               </button>
                               <button
+                                type="button"
+                                aria-label={`Remove ${m.user.display_name} from the league`}
                                 onClick={() =>
                                   onConfirm({
-                                    title: "Remove member",
-                                    message: `Remove ${m.user.display_name} from the league? This cannot be undone.`,
+                                    title: `Remove ${m.user.display_name}?`,
+                                    message: seasonOver
+                                      ? `${m.user.display_name} won't be in the next season. Their results so far are kept.`
+                                      : `${m.user.display_name} leaves right away and their picks this season are deleted. You can't undo this.`,
                                     confirmLabel: "Remove",
                                     danger: true,
                                     onConfirm: () => removeMember.mutate(m.user_id),
                                   })
                                 }
                                 disabled={removeMember.isPending}
-                                className="text-xs font-medium text-red-500 hover:underline transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                className={BUTTON_DANGER}
                               >
                                 {removeMember.isPending ? "Removing…" : "Remove"}
                               </button>
@@ -214,43 +198,25 @@ export function MembersSection({
                       )}
                     </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                })}
+              </tbody>
+            </table>
+          </div>
 
-      {/* Pagination controls */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
-            className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            ← Prev
-          </button>
-          <span className="text-xs text-gray-400 tabular-nums">
-            {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalFiltered)} of {totalFiltered}{search ? " results" : " members"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={page >= totalPages - 1}
-            className="text-sm font-medium text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors"
-          >
-            Next →
-          </button>
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between sm:justify-center gap-4 border-t border-gray-200 bg-gray-50 px-3 sm:px-5 py-3">
+              <button type="button" onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page === 0} className={BUTTON_SECONDARY}>
+                Previous
+              </button>
+              <span className="text-sm text-gray-600 text-center tabular-nums">
+                {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalFiltered)} of {totalFiltered}
+              </span>
+              <button type="button" onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className={BUTTON_SECONDARY}>
+                Next
+              </button>
+            </div>
+          )}
         </div>
-      )}
-
-      {updateRole.isError && (
-        <p className="text-sm text-red-600">Failed to update member role. Please try again.</p>
-      )}
-      {removeMember.isError && (
-        <p className="text-sm text-red-600">Failed to remove member. Please try again.</p>
       )}
     </section>
   );

@@ -971,6 +971,7 @@ class TestStandingsExcludesEarningsPending:
 
         row = standings[0]
         # T2 should be excluded entirely: no penalty, no points from it
+        assert row["last_result"]["tournament_name"] == "Scored Open"
         assert row["total_points"] == 1000000.0
         assert row["pick_count"] == 1
         assert row["missed_count"] == 0  # NOT 1 — T2 doesn't count

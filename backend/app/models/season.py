@@ -19,6 +19,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    String,
     UniqueConstraint,
     func,
     text,
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from app.models.league import League
     from app.models.pick import Pick
     from app.models.pick_reminder import PickReminder
+    from app.models.user import User
 
 
 class Season(Base):
@@ -74,6 +76,11 @@ class Season(Base):
         DateTime(timezone=True), nullable=True
     )
 
+    # Set when the results are final. From then on the season uses its own members
+    # (SeasonMember) and penalty, so later changes to the league can't alter it.
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    no_pick_penalty: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     # --- Relationships ---
     league: Mapped["League"] = relationship(back_populates="seasons")
     picks: Mapped[list["Pick"]] = relationship(back_populates="season")
@@ -83,3 +90,21 @@ class Season(Base):
 
     def __repr__(self) -> str:
         return f"<Season league={self.league_id} year={self.year} active={self.is_active}>"
+
+
+class SeasonMember(Base):
+    """
+    Who played a finished season. Written once, when the season closes.
+
+    LeagueMember is who is in the league now. Someone can play one year and not the next.
+    """
+
+    __tablename__ = "season_members"
+
+    season_id: Mapped[int] = mapped_column(ForeignKey("seasons.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    season: Mapped["Season"] = relationship()
+    user: Mapped["User"] = relationship()

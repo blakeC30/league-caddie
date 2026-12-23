@@ -40,6 +40,7 @@ from app.models import (
     StripeWebhookFailure,
     User,
 )
+from app.routers.leagues import check_league_cap
 from app.schemas.stripe_schemas import (
     PRICING_TIERS,
     TIER_ORDER,
@@ -49,6 +50,14 @@ from app.schemas.stripe_schemas import (
     LeaguePurchaseOut,
     NewLeagueCheckoutCreate,
     PricingTierOut,
+)
+from app.services.seasons import (
+    active_season,
+    active_year,
+    close_if_over,
+    next_season_year,
+    season_on_sale,
+    start_season,
 )
 
 log = logging.getLogger(__name__)
@@ -111,6 +120,18 @@ def _get_or_create_stripe_customer(user: "User", db: Session) -> StripeCustomer:
     return stripe_customer
 
 
+def _paid_purchase(db: Session, league_id: uuid.UUID, year: int) -> LeaguePurchase | None:
+    return (
+        db.query(LeaguePurchase)
+        .filter(
+            LeaguePurchase.league_id == league_id,
+            LeaguePurchase.season_year == year,
+            LeaguePurchase.paid_at.isnot(None),
+        )
+        .first()
+    )
+
+
 # ---------------------------------------------------------------------------
 # GET /stripe/pricing
 # ---------------------------------------------------------------------------
@@ -160,20 +181,35 @@ def create_checkout_session(
     if not membership or membership.role != "manager":
         raise HTTPException(status_code=403, detail="League manager access required")
 
+    season = active_season(db, league.id)
+    season_over = close_if_over(db, league, season)
+    db.commit()
+    season_year = season.year if season else season_on_sale(db)
+    if body.renew:
+        season_year = next_season_year(db, season) if season else season_year
+        if season_year is None or not season_over:
+            raise HTTPException(status_code=422, detail="The next season can't start yet.")
+        members = db.query(LeagueMember).filter_by(league_id=league.id, status="approved").count()
+        if members > PRICING_TIERS[body.tier]["member_limit"]:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"The {body.tier.capitalize()} plan holds "
+                    f"{PRICING_TIERS[body.tier]['member_limit']} members and your league has "
+                    f"{members}. Remove some first, or choose a bigger plan."
+                ),
+            )
+    elif season_over:
+        raise HTTPException(
+            status_code=422, detail="This season is over. Start the next season instead."
+        )
+    if not body.upgrade and _paid_purchase(db, league.id, season_year):
+        raise HTTPException(status_code=422, detail=f"The {season_year} season is already paid.")
+
     # Upgrade validation: new tier must be strictly higher than current
-    current_year = datetime.now(UTC).year
-    current_purchase = None
     already_paid_cents = 0
     if body.upgrade:
-        current_purchase = (
-            db.query(LeaguePurchase)
-            .filter(
-                LeaguePurchase.league_id == league.id,
-                LeaguePurchase.season_year == current_year,
-                LeaguePurchase.paid_at.isnot(None),
-            )
-            .first()
-        )
+        current_purchase = _paid_purchase(db, league.id, season_year)
         if not current_purchase or not current_purchase.tier:
             raise HTTPException(
                 status_code=422,
@@ -202,13 +238,13 @@ def create_checkout_session(
     charge_cents = tier_info["amount_cents"] - already_paid_cents
 
     if body.upgrade:
-        product_name = f"League Caddie {body.tier.capitalize()} — {current_year} Season (Upgrade)"
+        product_name = f"League Caddie {body.tier.capitalize()} — {season_year} Season (Upgrade)"
         product_desc = (
             f"Upgrade to {tier_info['member_limit']} members"
             f" — {already_paid_cents // 100} USD already paid"
         )
     else:
-        product_name = f"League Caddie {body.tier.capitalize()} — {current_year} Season"
+        product_name = f"League Caddie {body.tier.capitalize()} — {season_year} Season"
         product_desc = f"Up to {tier_info['member_limit']} members"
 
     session = stripe.checkout.Session.create(
@@ -231,12 +267,13 @@ def create_checkout_session(
             "league_id": str(league.id),
             "tier": body.tier,
             "user_id": str(current_user.id),
-            "season_year": str(current_year),
+            "season_year": str(season_year),
             "is_upgrade": str(body.upgrade).lower(),
         },
         success_url=(
             f"{settings.FRONTEND_URL}/billing/success"
             f"?session_id={{CHECKOUT_SESSION_ID}}&league_id={league.id}"
+            + (f"&season={season_year}" if body.renew else "")
         ),
         cancel_url=f"{settings.FRONTEND_URL}/billing/canceled?league_id={league.id}",
         automatic_tax={"enabled": True},
@@ -270,8 +307,15 @@ def create_league_checkout(
     if body.tier not in PRICING_TIERS:
         raise HTTPException(status_code=422, detail=f"Invalid tier: {body.tier!r}")
 
+    check_league_cap(db, current_user, "creating")
+    season_year = season_on_sale(db)
+    if season_year is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Next season's schedule isn't out yet. Try again once it is.",
+        )
+
     pending_league_id = uuid.uuid4()
-    current_year = datetime.now(UTC).year
     tier_info = PRICING_TIERS[body.tier]
 
     stripe_customer = _get_or_create_stripe_customer(current_user, db)
@@ -285,7 +329,7 @@ def create_league_checkout(
                     "currency": "usd",
                     "unit_amount": tier_info["amount_cents"],
                     "product_data": {
-                        "name": (f"League Caddie {body.tier.capitalize()} — {current_year} Season"),
+                        "name": (f"League Caddie {body.tier.capitalize()} — {season_year} Season"),
                         "description": f"Up to {tier_info['member_limit']} members",
                     },
                 },
@@ -300,11 +344,11 @@ def create_league_checkout(
             "auto_accept_requests": str(body.auto_accept_requests).lower(),
             "user_id": str(current_user.id),
             "tier": body.tier,
-            "season_year": str(current_year),
+            "season_year": str(season_year),
         },
         success_url=(
             f"{settings.FRONTEND_URL}/billing/success"
-            f"?session_id={{CHECKOUT_SESSION_ID}}&league_id={pending_league_id}"
+            f"?session_id={{CHECKOUT_SESSION_ID}}&league_id={pending_league_id}&new=1"
         ),
         cancel_url=f"{settings.FRONTEND_URL}/billing/canceled",
         automatic_tax={"enabled": True},
@@ -574,7 +618,8 @@ def _handle_checkout_complete(session: dict, db: Session) -> None:
     except (ValueError, TypeError):
         raise ValueError(f"Stripe webhook invalid league_id: {league_id_str!r}")
 
-    league = db.query(League).filter_by(id=league_id).first()
+    # Locked, so two payments for the same season are handled one after the other.
+    league = db.query(League).filter_by(id=league_id).with_for_update().first()
     if not league:
         raise ValueError(
             f"Stripe webhook upgrade/renew: league {league_id} not found "
@@ -592,7 +637,25 @@ def _handle_checkout_complete(session: dict, db: Session) -> None:
         .with_for_update()
         .first()
     )
-    if purchase:
+    is_upgrade = metadata.get("is_upgrade") == "true"
+    paid_twice = bool(purchase and purchase.paid_at and not is_upgrade)
+    if paid_twice:
+        # Two managers paid for the same season. Keep the first plan and leave a note for
+        # the platform admin, who has to refund this one in Stripe.
+        log.error(
+            "League %s paid twice for %s: refund %s", league_id, season_year, payment_intent_id
+        )
+        db.add(
+            StripeWebhookFailure(
+                stripe_checkout_session_id=checkout_session_id,
+                raw_payload=dict(session),
+                error_message=(
+                    f"Paid twice for the {season_year} season. "
+                    f"Refund payment {payment_intent_id} in Stripe, then retry to clear this."
+                ),
+            )
+        )
+    elif purchase:
         purchase.tier = tier
         purchase.member_limit = tier_info["member_limit"]
         purchase.stripe_customer_id = stripe_customer_id
@@ -631,10 +694,14 @@ def _handle_checkout_complete(session: dict, db: Session) -> None:
             stripe_payment_intent_id=payment_intent_id,
             stripe_checkout_session_id=checkout_session_id,
             amount_cents=amount_charged_cents,
-            event_type="purchase" if metadata.get("is_upgrade") != "true" else "upgrade",
+            event_type=("duplicate" if paid_twice else "upgrade" if is_upgrade else "purchase"),
             paid_at=paid_at,
         )
     )
+
+    # A plan for a later year starts that season. For the current one this does nothing.
+    if not is_upgrade:
+        start_season(db, league, season_year)
 
     # Mark the league as having an active purchase (denormalized flag).
     league_obj = db.query(League).filter_by(id=league_id).first()
@@ -668,9 +735,10 @@ def get_league_purchase(
     they should purchase a pass.
     """
     league, _ = league_and_member
-    current_year = datetime.now(UTC).year
     purchase = (
-        db.query(LeaguePurchase).filter_by(league_id=league.id, season_year=current_year).first()
+        db.query(LeaguePurchase)
+        .filter_by(league_id=league.id, season_year=active_year(db, league.id))
+        .first()
     )
     if not purchase:
         return None
@@ -713,10 +781,9 @@ def get_league_purchase_events(
     Manager-only — contains actual charge amounts.
     """
     league, _ = league_and_member
-    current_year = datetime.now(UTC).year
     events = (
         db.query(LeaguePurchaseEvent)
-        .filter_by(league_id=league.id, season_year=current_year)
+        .filter_by(league_id=league.id, season_year=active_year(db, league.id))
         .order_by(LeaguePurchaseEvent.paid_at.asc())
         .all()
     )

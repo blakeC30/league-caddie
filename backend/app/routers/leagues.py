@@ -23,7 +23,7 @@ import logging
 import math
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -31,11 +31,15 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.database import get_db
 from app.dependencies import (
+    get_active_season,
     get_current_user,
     get_league_or_404,
+    get_viewed_season,
     require_active_purchase,
     require_league_manager,
     require_league_member,
+    require_open_season,
+    require_season_viewer,
 )
 from app.limiter import limiter
 from app.models import (
@@ -55,6 +59,7 @@ from app.models import (
     PlayoffPodMember,
     PlayoffRound,
     Season,
+    SeasonMember,
     Tournament,
     User,
 )
@@ -68,6 +73,7 @@ from app.schemas.league import (
     LeagueOut,
     LeagueRequestOut,
     LeagueUpdate,
+    RenewalOut,
     RoleUpdate,
     RosterMemberOut,
     SendLeagueEmailRequest,
@@ -75,6 +81,17 @@ from app.schemas.league import (
 from app.schemas.tournament import LeagueTournamentOut
 from app.services.picks import all_r1_teed_off as _all_r1_teed_off
 from app.services.scoring import invalidate_standings_cache_for_league
+from app.services.seasons import (
+    active_season,
+    active_year,
+    close_if_over,
+    in_season,
+    next_season_year,
+    require_another_manager,
+    season_members,
+    season_on_sale,
+    start_season,
+)
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +106,34 @@ router = APIRouter(prefix="/leagues", tags=["leagues"])
 # ---------------------------------------------------------------------------
 
 
+def _current_memberships(db: Session, user_id: uuid.UUID):
+    """The user's memberships and requests, without leagues whose last season has finished."""
+    return (
+        db.query(LeagueMember)
+        .outerjoin(
+            Season, (Season.league_id == LeagueMember.league_id) & Season.is_active.is_(True)
+        )
+        .filter(
+            LeagueMember.user_id == user_id,
+            Season.year.is_(None)
+            | (Season.year >= (season_on_sale(db) or datetime.date.today().year)),
+        )
+    )
+
+
+def check_league_cap(db: Session, user: User, action: str) -> None:
+    """Refuse a user who is in too many leagues already. Pending requests count."""
+    count = _current_memberships(db, user.id).count()
+    if count >= USER_LEAGUE_CAP:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"You have reached the maximum of {USER_LEAGUE_CAP} leagues. "
+                f"Leave a league or withdraw a pending request before {action} another."
+            ),
+        )
+
+
 @router.post("", response_model=LeagueOut, status_code=201)
 @limiter.limit("5/hour")
 def create_league(
@@ -99,7 +144,7 @@ def create_league(
 ):
     """
     Create a new league. The creator is automatically made an approved admin.
-    An active season for the current calendar year is created. All leagues are
+    Its first season is the one that still has tournaments to play. All leagues are
     private by default — joining requires an invite link and manager approval.
     """
     # Guard: league creation may be restricted to platform admins only.
@@ -111,27 +156,7 @@ def create_league(
 
     # Guard: per-user league cap — count approved + pending so pending requests count
     # toward the cap. Checked before any DB write so nothing is rolled back.
-    user_league_count = (
-        db.query(LeagueMember)
-        .filter(
-            LeagueMember.user_id == current_user.id,
-            LeagueMember.status.in_(
-                [
-                    LeagueMemberStatus.APPROVED.value,
-                    LeagueMemberStatus.PENDING.value,
-                ]
-            ),
-        )
-        .count()
-    )
-    if user_league_count >= USER_LEAGUE_CAP:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"You have reached the maximum of {USER_LEAGUE_CAP} leagues. "
-                "Leave a league or withdraw a pending request before creating another."
-            ),
-        )
+    check_league_cap(db, current_user, "creating")
 
     is_admin = current_user.is_platform_admin
     league = League(
@@ -155,8 +180,9 @@ def create_league(
     )
     db.add(membership)
 
-    # Create the initial season for the current year.
-    season = Season(league_id=league.id, year=datetime.date.today().year, is_active=True)
+    # Create the initial season: this year's, or next year's once this year's is over.
+    season_year = season_on_sale(db) or datetime.date.today().year
+    season = Season(league_id=league.id, year=season_year, is_active=True)
     db.add(season)
 
     db.commit()
@@ -167,11 +193,10 @@ def create_league(
     # works consistently without special-casing the admin bypass everywhere.
     if current_user.is_platform_admin:
         now = datetime.datetime.now(datetime.UTC)
-        current_year = datetime.date.today().year
         db.add(
             LeaguePurchase(
                 league_id=league.id,
-                season_year=current_year,
+                season_year=season_year,
                 tier="elite",
                 member_limit=500,
                 amount_cents=0,
@@ -181,7 +206,7 @@ def create_league(
         db.add(
             LeaguePurchaseEvent(
                 league_id=league.id,
-                season_year=current_year,
+                season_year=season_year,
                 tier="elite",
                 member_limit=500,
                 amount_cents=0,
@@ -197,6 +222,11 @@ def create_league(
 # ---------------------------------------------------------------------------
 # Invite-code join
 # ---------------------------------------------------------------------------
+
+
+def _finished_season_year(db: Session, league: League) -> int | None:
+    season = active_season(db, league.id)
+    return season.year if season and close_if_over(db, league, season) else None
 
 
 @router.get("/join/{invite_code}", response_model=LeagueJoinPreview)
@@ -233,6 +263,7 @@ def preview_join(
         user_status=existing.status if existing else None,
         accepting_requests=league.accepting_requests,
         auto_accept_requests=league.auto_accept_requests,
+        finished_season=_finished_season_year(db, league),
     )
 
 
@@ -305,33 +336,20 @@ def request_to_join(
             detail="This league is not currently accepting new join requests.",
         )
 
+    finished = _finished_season_year(db, league)
+    if finished:
+        raise HTTPException(
+            status_code=403,
+            detail=f"The {finished} season is over. You can join once the next one starts.",
+        )
+
     # Lock the league row to serialize concurrent join requests. This prevents
     # TOCTOU races on the member limit, pending cap, and user league cap checks.
     db.query(League).filter_by(id=league.id).with_for_update().first()
 
     # Guard: per-user league cap — count both approved memberships and pending requests
     # so a user can't submit unlimited requests that would exceed the cap if all approved.
-    user_league_count = (
-        db.query(LeagueMember)
-        .filter(
-            LeagueMember.user_id == current_user.id,
-            LeagueMember.status.in_(
-                [
-                    LeagueMemberStatus.APPROVED.value,
-                    LeagueMemberStatus.PENDING.value,
-                ]
-            ),
-        )
-        .count()
-    )
-    if user_league_count >= USER_LEAGUE_CAP:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"You have reached the maximum of {USER_LEAGUE_CAP} leagues. "
-                "Leave a league or withdraw a pending request before joining another."
-            ),
-        )
+    check_league_cap(db, current_user, "joining")
 
     # Guard: too many pending requests already in the queue for this league.
     pending_count = (
@@ -361,7 +379,7 @@ def request_to_join(
 
         lp = (
             db.query(LeaguePurchase)
-            .filter_by(league_id=league.id, season_year=datetime.date.today().year)
+            .filter_by(league_id=league.id, season_year=active_year(db, league.id))
             .first()
         )
         member_limit = lp.member_limit if lp else LEAGUE_MEMBER_CAP
@@ -405,10 +423,93 @@ def request_to_join(
 
 @router.get("/{league_id}", response_model=LeagueOut)
 def get_league(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
+    season: int | None = Query(default=None),
+    db: Session = Depends(get_db),
 ):
-    """Return league details including invite_code. Requires approved membership."""
+    """
+    Return league details including invite_code. Requires approved membership.
+
+    With `?season=`, the penalty is the one that season was played with.
+    """
+    league, membership = league_and_member
+    out = LeagueOut.model_validate(league)
+    if season is not None:
+        viewed = get_viewed_season(season, league, db)
+        if viewed.no_pick_penalty is not None:
+            out.no_pick_penalty = viewed.no_pick_penalty
+    if membership is None:  # Left the league, and is looking back at a season they played
+        out.invite_code = ""
+    return out
+
+
+@router.get("/{league_id}/seasons", response_model=list[int])
+def list_past_seasons(
+    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    db: Session = Depends(get_db),
+):
+    """Years this league played before the active season, newest first."""
     league, _ = league_and_member
+    rows = (
+        db.query(Season.year)
+        .filter_by(league_id=league.id, is_active=False)
+        .order_by(Season.year.desc())
+    )
+    return [r.year for r in rows]
+
+
+@router.get("/{league_id}/renewal", response_model=RenewalOut)
+def get_renewal(
+    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    season: Season = Depends(get_active_season),
+    db: Session = Depends(get_db),
+):
+    """Whether the league can start its next season. Members see this too, to know what's up."""
+    league, _ = league_and_member
+    over = close_if_over(db, league, season)
+    db.commit()
+    purchase = (
+        db.query(LeaguePurchase).filter_by(league_id=league.id, season_year=season.year).first()
+    )
+    return RenewalOut(
+        season_year=season.year,
+        season_over=over,
+        next_season_year=next_season_year(db, season),
+        member_count=db.query(LeagueMember)
+        .filter_by(league_id=league.id, status=LeagueMemberStatus.APPROVED.value)
+        .count(),
+        tier=purchase.tier if purchase else None,
+        is_free=league.is_admin_league,
+    )
+
+
+@router.post("/{league_id}/renew", response_model=LeagueOut)
+def renew_free_league(
+    league_and_manager: tuple[League, LeagueMember] = Depends(require_league_manager),
+    season: Season = Depends(get_active_season),
+    db: Session = Depends(get_db),
+):
+    """Start the next season of an admin league, which doesn't pay. Others go through Stripe."""
+    league, _ = league_and_manager
+    if not league.is_admin_league:
+        raise HTTPException(status_code=403, detail="This league needs a plan for its next season")
+    year = next_season_year(db, season)
+    if year is None or not close_if_over(db, league, season):
+        raise HTTPException(status_code=422, detail="The next season can't start yet")
+    start_season(db, league, year)
+    now = datetime.datetime.now(datetime.UTC)
+    plan = dict(
+        league_id=league.id,
+        season_year=year,
+        tier="elite",
+        member_limit=500,
+        amount_cents=0,
+        paid_at=now,
+    )
+    db.add(LeaguePurchase(**plan))
+    db.add(LeaguePurchaseEvent(**plan, event_type="initial"))
+    db.commit()
+    db.refresh(league)
     return league
 
 
@@ -420,6 +521,8 @@ def update_league(
 ):
     """Update league name or no_pick_penalty. Requires league manager."""
     league, _ = league_and_manager
+    # Before any change, so a finished season keeps its members and penalty.
+    close_if_over(db, league, active_season(db, league.id))
     if body.name is not None:
         league.name = body.name
     if body.no_pick_penalty is not None:
@@ -446,7 +549,7 @@ def update_league(
                 db.query(LeaguePurchase)
                 .filter_by(
                     league_id=league.id,
-                    season_year=datetime.date.today().year,
+                    season_year=active_year(db, league.id),
                 )
                 .first()
             )
@@ -554,7 +657,11 @@ def delete_league(
 
     # Regular-season picks reference league + season.
     db.query(Pick).filter(Pick.league_id == league.id).delete(synchronize_session=False)
-    # Seasons reference league.
+    # Seasons reference league; their member lists reference them.
+    season_ids = db.query(Season.id).filter(Season.league_id == league.id).scalar_subquery()
+    db.query(SeasonMember).filter(SeasonMember.season_id.in_(season_ids)).delete(
+        synchronize_session=False
+    )
     db.query(Season).filter(Season.league_id == league.id).delete(synchronize_session=False)
     # Join/membership tables reference league.
     db.query(LeagueMember).filter(LeagueMember.league_id == league.id).delete(
@@ -586,8 +693,9 @@ def list_members(
 
 @router.get("/{league_id}/roster", response_model=list[RosterMemberOut])
 def get_roster(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
 ):
     """Return roster for all approved members.
@@ -596,13 +704,10 @@ def get_roster(
     display_name, first_name, and last_name only.
     """
     league, current_member = league_and_member
-    is_manager = current_member.role == LeagueMemberRole.MANAGER.value
-    members = (
-        db.query(LeagueMember)
-        .filter_by(league_id=league.id, status=LeagueMemberStatus.APPROVED.value)
-        .options(joinedload(LeagueMember.user))
-        .all()
+    is_manager = (
+        current_member is not None and current_member.role == LeagueMemberRole.MANAGER.value
     )
+    members = season_members(db, season)
     return sorted(
         [
             RosterMemberOut(
@@ -647,6 +752,9 @@ def update_member_role(
     if not membership:
         raise HTTPException(status_code=404, detail="Member not found")
 
+    close_if_over(db, league, active_season(db, league.id))
+    if body.role != LeagueMemberRole.MANAGER.value:
+        require_another_manager(db, league.id, user_id)
     membership.role = body.role
     db.commit()
     db.refresh(membership)
@@ -678,9 +786,9 @@ def _remove_member_picks_and_playoff(db: Session, league: League, user_id: uuid.
     Called from both leave_league() and remove_member() so both paths are
     identical in their cleanup behavior.
     """
-    season = db.query(Season).filter_by(league_id=league.id, is_active=True).first()
-    if not season:
-        return  # No active season — nothing to clean up.
+    season = active_season(db, league.id)
+    if not season or close_if_over(db, league, season):
+        return  # A finished season keeps its picks and results.
 
     # 1. Delete all regular-season picks for this user in this league/season.
     db.query(Pick).filter_by(
@@ -726,11 +834,11 @@ def _remove_member_picks_and_playoff(db: Session, league: League, user_id: uuid.
     # endpoint: find the last non-playoff tournament for this league and check
     # whether it is already completed.
     if config:
-        _playoff_ids = _playoff_tournament_ids_for_league(league.id, db)
+        _playoff_ids = _playoff_tournament_ids_for_league(season, db)
         _rsq = (
             db.query(Tournament)
             .join(LeagueTournament, LeagueTournament.tournament_id == Tournament.id)
-            .filter(LeagueTournament.league_id == league.id)
+            .filter(LeagueTournament.league_id == league.id, in_season(season))
         )
         if _playoff_ids:
             _rsq = _rsq.filter(Tournament.id.notin_(_playoff_ids))
@@ -764,6 +872,7 @@ def leave_league(
 ):
     """Allow any approved member to leave a league voluntarily."""
     league, membership = league_and_member
+    require_another_manager(db, league.id, membership.user_id)
     log.info("Member left: league_id=%s user_id=%s", league.id, membership.user_id)
     _remove_member_picks_and_playoff(db, league, membership.user_id)
     db.delete(membership)
@@ -837,6 +946,7 @@ def approve_join_request(
 ):
     """Approve a pending join request. Requires league manager."""
     league, _ = league_and_manager
+    close_if_over(db, league, active_season(db, league.id))
 
     membership = (
         db.query(LeagueMember)
@@ -877,11 +987,8 @@ def approve_join_request(
     # this request was submitted. Prevents a race condition where a user submits multiple
     # pending requests and gets approved into more than USER_LEAGUE_CAP leagues.
     user_league_count = (
-        db.query(LeagueMember)
-        .filter_by(
-            user_id=user_id,
-            status=LeagueMemberStatus.APPROVED.value,
-        )
+        _current_memberships(db, user_id)
+        .filter(LeagueMember.status == LeagueMemberStatus.APPROVED.value)
         .count()
     )
     if user_league_count >= USER_LEAGUE_CAP:
@@ -957,8 +1064,8 @@ def deny_join_request(
 # ---------------------------------------------------------------------------
 
 
-def _playoff_tournament_ids_for_league(league_id: uuid.UUID, db: Session) -> frozenset[uuid.UUID]:
-    """Return the set of tournament IDs that are playoff rounds for this league.
+def _playoff_tournament_ids_for_league(season: Season, db: Session) -> frozenset[uuid.UUID]:
+    """Return the set of tournament IDs that are playoff rounds in this season.
 
     Two sources are combined so the result is correct at every stage of the
     playoff lifecycle:
@@ -982,7 +1089,7 @@ def _playoff_tournament_ids_for_league(league_id: uuid.UUID, db: Session) -> fro
         db.query(PlayoffRound.tournament_id)
         .join(PlayoffConfig, PlayoffRound.playoff_config_id == PlayoffConfig.id)
         .filter(
-            PlayoffConfig.league_id == league_id,
+            PlayoffConfig.season_id == season.id,
             PlayoffRound.tournament_id.isnot(None),
         )
         .all()
@@ -990,7 +1097,7 @@ def _playoff_tournament_ids_for_league(league_id: uuid.UUID, db: Session) -> fro
     ids.update(row.tournament_id for row in explicit)
 
     # ── Source 2: computed from playoff config ───────────────────────────────
-    config = db.query(PlayoffConfig).filter(PlayoffConfig.league_id == league_id).first()
+    config = db.query(PlayoffConfig).filter_by(season_id=season.id).first()
     if config and config.playoff_size >= 2:
         # Mirror _required_rounds() from playoff.py — log2 of bracket size.
         required = 4 if config.playoff_size == 32 else int(math.log2(config.playoff_size))
@@ -1001,9 +1108,9 @@ def _playoff_tournament_ids_for_league(league_id: uuid.UUID, db: Session) -> fro
         # still a valid playoff candidate.
         has_in_progress = db.query(
             db.query(LeagueTournament)
-            .filter_by(league_id=league_id)
+            .filter_by(league_id=season.league_id)
             .join(LeagueTournament.tournament)
-            .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value)
+            .filter(Tournament.status == TournamentStatus.IN_PROGRESS.value, in_season(season))
             .exists()
         ).scalar()
 
@@ -1019,9 +1126,9 @@ def _playoff_tournament_ids_for_league(league_id: uuid.UUID, db: Session) -> fro
 
         candidates_q = (
             db.query(LeagueTournament)
-            .filter_by(league_id=league_id)
+            .filter_by(league_id=season.league_id)
             .join(LeagueTournament.tournament)
-            .filter(Tournament.status == TournamentStatus.SCHEDULED.value)
+            .filter(Tournament.status == TournamentStatus.SCHEDULED.value, in_season(season))
         )
         if next_upcoming_id is not None:
             candidates_q = candidates_q.filter(Tournament.id != next_upcoming_id)
@@ -1086,8 +1193,9 @@ def _build_league_tournament_out(
 
 @router.get("/{league_id}/tournaments", response_model=list[LeagueTournamentOut])
 def get_league_tournaments(
-    league_and_member: tuple[League, LeagueMember] = Depends(require_league_member),
+    league_and_member: tuple[League, LeagueMember | None] = Depends(require_season_viewer),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    season: Season = Depends(get_viewed_season),
     db: Session = Depends(get_db),
 ):
     """
@@ -1101,10 +1209,11 @@ def get_league_tournaments(
         db.query(LeagueTournament)
         .filter_by(league_id=league.id)
         .join(LeagueTournament.tournament)
+        .filter(in_season(season))
         .order_by(Tournament.start_date.asc())
         .all()
     )
-    playoff_ids = _playoff_tournament_ids_for_league(league.id, db)
+    playoff_ids = _playoff_tournament_ids_for_league(season, db)
     return [_build_league_tournament_out(row, db, playoff_ids) for row in rows]
 
 
@@ -1129,6 +1238,7 @@ def update_league_tournaments(
     body: TournamentScheduleUpdate,
     league_and_manager: tuple[League, LeagueMember] = Depends(require_league_manager),
     purchase: LeaguePurchase | None = Depends(require_active_purchase),
+    season: Season = Depends(require_open_season),
     db: Session = Depends(get_db),
 ):
     """
@@ -1162,15 +1272,14 @@ def update_league_tournaments(
         tournament_map = {t.id: t for t in rows}
 
     # Rule: all tournaments must fall within the active season's calendar year.
-    active_season = db.query(Season).filter_by(league_id=league.id, is_active=True).first()
-    if active_season:
+    if season:
         for t in tournament_map.values():
-            if t.start_date.year != active_season.year:
+            if t.start_date.year != season.year:
                 raise HTTPException(
                     status_code=422,
                     detail=(
                         f"{t.name!r} starts in {t.start_date.year}, but the active season is "
-                        f"{active_season.year} — only tournaments from that year can be scheduled"
+                        f"{season.year} — only tournaments from that year can be scheduled"
                     ),
                 )
 
@@ -1183,7 +1292,7 @@ def update_league_tournaments(
             .join(PlayoffConfig, PlayoffRound.playoff_config_id == PlayoffConfig.id)
             .filter(
                 PlayoffConfig.league_id == league.id,
-                PlayoffConfig.season_id == active_season.id,
+                PlayoffConfig.season_id == season.id,
                 PlayoffRound.round_number == 1,
                 PlayoffRound.status != "pending",
             )
@@ -1268,11 +1377,17 @@ def update_league_tournaments(
 
     # Snapshot old multipliers before deleting — used to detect changes and
     # skip unnecessary re-scoring of completed tournaments.
-    old_rows = db.query(LeagueTournament).filter_by(league_id=league.id).all()
+    old_rows = (
+        db.query(LeagueTournament)
+        .filter_by(league_id=league.id)
+        .join(LeagueTournament.tournament)
+        .filter(in_season(season))
+        .all()
+    )
     old_multipliers = {row.tournament_id: row.multiplier for row in old_rows}
 
-    # Atomic replace: delete all existing selections, insert new ones.
-    db.query(LeagueTournament).filter_by(league_id=league.id).delete()
+    # Atomic replace: delete this season's selections, insert new ones.
+    db.query(LeagueTournament).filter(LeagueTournament.id.in_([r.id for r in old_rows])).delete()
     for item in body.tournaments:
         db.add(
             LeagueTournament(
@@ -1306,10 +1421,11 @@ def update_league_tournaments(
         db.query(LeagueTournament)
         .filter_by(league_id=league.id)
         .join(LeagueTournament.tournament)
+        .filter(in_season(season))
         .order_by(Tournament.start_date.asc())
         .all()
     )
-    playoff_ids = _playoff_tournament_ids_for_league(league.id, db)
+    playoff_ids = _playoff_tournament_ids_for_league(season, db)
     return [_build_league_tournament_out(row, db, playoff_ids) for row in rows]
 
 

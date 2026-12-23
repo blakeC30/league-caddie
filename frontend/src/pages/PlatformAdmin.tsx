@@ -18,7 +18,27 @@ import { useAuthStore } from "../store/authStore";
 import { useMyLeagues } from "../hooks/useLeague";
 import { useTournaments } from "../hooks/usePick";
 import { Spinner } from "../components/Spinner";
-import { TournamentListSkeleton } from "../components/Skeleton";
+import { SkeletonBlock, TournamentListSkeleton } from "../components/Skeleton";
+import { BUTTON, BUTTON_DANGER, BUTTON_SECONDARY, CARD, FOCUS, INPUT, PAGE_TITLE, SECTION_TITLE, TABLE, TABLE_HEAD, TEXT_LINK } from "../styles";
+
+const CODE = "bg-gray-100 px-1 py-0.5 rounded";
+const LABEL = "block text-sm font-medium text-gray-900 mb-1";
+
+function StatRows({ title, rows }: { title: string; rows: [label: string, value: string | number][] }) {
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-gray-900 pb-2">{title}</h3>
+      <dl className="border-t border-gray-200 divide-y divide-gray-200 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-2">
+            <dt className="text-gray-600">{label}</dt>
+            <dd className="font-semibold text-gray-900 tabular-nums">{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
 
 type ConfirmAction = { label: string; description: string; onConfirm: () => void };
 
@@ -153,143 +173,73 @@ export function PlatformAdmin() {
   };
 
   return (
-    <div className="space-y-10">
-      <h1 className="text-2xl font-bold text-gray-900">Platform Admin</h1>
+    <div className="space-y-8">
+      <h1 className={PAGE_TITLE}>Platform Admin</h1>
 
       {/* ── Platform Stats ───────────────────────────────────────────── */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-800">Platform Stats</h2>
-          <button
-            onClick={() => refetchStats()}
-            className="text-xs font-medium text-gray-400 hover:text-gray-700 transition-colors"
-          >
-            ↻ Refresh
-          </button>
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className={SECTION_TITLE}>Platform Stats</h2>
+          <button type="button" onClick={() => refetchStats()} className={TEXT_LINK}>Refresh</button>
         </div>
 
         {statsLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="bg-white border border-gray-200 rounded-xl p-4 animate-pulse">
-                <div className="h-3 bg-gray-100 rounded w-2/3 mb-3" />
-                <div className="h-6 bg-gray-100 rounded w-1/2" />
-              </div>
-            ))}
-          </div>
+          <SkeletonBlock className="h-64" />
         ) : stats ? (
-          <div className="space-y-4">
-            {/* Stat cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {/* Users */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Total Users</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.total_users.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">New (30d)</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.new_users_30d.toLocaleString()}</p>
-              </div>
-              {/* Leagues */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Total Leagues</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.total_leagues.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Paid This Season</p>
-                <p className="text-2xl font-bold text-green-700 tabular-nums">{stats.paid_leagues_this_year.toLocaleString()}</p>
-              </div>
-              {/* Members */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Active Members</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.total_approved_memberships.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Avg Members / League</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.avg_members_per_league.toFixed(1)}</p>
-              </div>
-              {/* Leagues — breakdown */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">With Playoffs</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.leagues_with_playoffs.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Accepting Members</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.leagues_accepting_requests.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Deleted Leagues</p>
-                <p className="text-2xl font-bold text-gray-500 tabular-nums">{stats.deleted_leagues_total.toLocaleString()}</p>
-              </div>
-              {/* Picks */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Total Picks</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.total_picks.toLocaleString()}</p>
-              </div>
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Picks (7d)</p>
-                <p className="text-2xl font-bold text-gray-900 tabular-nums">{stats.picks_last_7d.toLocaleString()}</p>
-              </div>
-              {/* Webhook failures — red if any open */}
-              <div className={`border rounded-xl p-4 ${stats.open_webhook_failures > 0 ? "bg-red-50 border-red-200" : "bg-white border-gray-200"}`}>
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">Webhook Failures</p>
-                <p className={`text-2xl font-bold tabular-nums ${stats.open_webhook_failures > 0 ? "text-red-600" : "text-gray-900"}`}>
-                  {stats.open_webhook_failures.toLocaleString()}
-                </p>
-              </div>
-            </div>
-
-            {/* Second row: tournaments + tier breakdown side-by-side */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Tournament status breakdown */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-3">Tournaments</p>
-                <div className="space-y-2">
-                  {[
-                    { label: "Completed", value: stats.tournaments_completed, color: "bg-green-500" },
-                    { label: "In Progress", value: stats.tournaments_in_progress, color: "bg-yellow-400" },
-                    { label: "Scheduled", value: stats.tournaments_scheduled, color: "bg-gray-300" },
-                  ].map(({ label, value, color }) => (
-                    <div key={label} className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${color} shrink-0`} />
-                        <span className="text-sm text-gray-600">{label}</span>
-                      </div>
-                      <span className="text-sm font-semibold text-gray-900 tabular-nums">{value}</span>
-                    </div>
-                  ))}
+            <div className={`${CARD} grid gap-x-10 gap-y-6 sm:grid-cols-2`}>
+              <p className={`sm:col-span-2 flex justify-between gap-4 text-sm font-semibold tabular-nums ${stats.open_webhook_failures > 0 ? "text-red-700" : "text-gray-900"}`}>
+                Webhook Failures <span>{stats.open_webhook_failures.toLocaleString()}</span>
+              </p>
+              <StatRows
+                title="Leagues"
+                rows={[
+                  ["Total Leagues", stats.total_leagues],
+                  ["Paid This Season", stats.paid_leagues_this_year],
+                  ["With Playoffs", stats.leagues_with_playoffs],
+                  ["Accepting Members", stats.leagues_accepting_requests],
+                  ["Deleted Leagues", stats.deleted_leagues_total],
+                ]}
+              />
+              <StatRows
+                title="Users and picks"
+                rows={[
+                  ["Total Users", stats.total_users],
+                  ["New (30d)", stats.new_users_30d],
+                  ["Active Members", stats.total_approved_memberships],
+                  ["Avg Members / League", stats.avg_members_per_league.toFixed(1)],
+                  ["Total Picks", stats.total_picks],
+                  ["Picks (7d)", stats.picks_last_7d],
+                ]}
+              />
+              <StatRows
+                title="Tournaments"
+                rows={[
+                  ["Completed", stats.tournaments_completed],
+                  ["In Progress", stats.tournaments_in_progress],
+                  ["Scheduled", stats.tournaments_scheduled],
+                ]}
+              />
+              {stats.leagues_by_tier.length === 0 ? (
+                <div className="text-sm">
+                  <h3 className="font-semibold text-gray-900 pb-2">Leagues by Tier (this season)</h3>
+                  <p className="border-t border-gray-200 py-2 text-gray-600">No paid leagues yet.</p>
                 </div>
-              </div>
-
-              {/* Tier breakdown */}
-              <div className="bg-white border border-gray-200 rounded-xl p-4">
-                <p className="text-xs font-bold uppercase tracking-[0.12em] text-gray-400 mb-3">
-                  Leagues by Tier <span className="normal-case font-normal text-gray-400">(this season)</span>
-                </p>
-                {stats.leagues_by_tier.length === 0 ? (
-                  <p className="text-sm text-gray-400">No paid leagues yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {stats.leagues_by_tier.map(({ tier, count }) => (
-                      <div key={tier} className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-gray-600">{TIER_LABELS[tier] ?? tier}</span>
-                        <span className="text-sm font-semibold text-gray-900 tabular-nums">{count}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              ) : (
+                <StatRows
+                  title="Leagues by Tier (this season)"
+                  rows={stats.leagues_by_tier.map(({ tier, count }) => [TIER_LABELS[tier] ?? tier, count])}
+                />
+              )}
             </div>
-          </div>
         ) : (
-          <p className="text-sm text-red-500">Failed to load stats.</p>
+          <p role="alert" className="text-sm text-red-700">Failed to load stats.</p>
         )}
       </section>
 
       {/* Full data sync */}
       <section>
-        <h2 className="text-lg font-semibold text-gray-800 mb-2">Schedule Sync</h2>
-        <p className="text-sm text-gray-500 mb-4">
+        <h2 className={`${SECTION_TITLE} mb-2`}>Schedule Sync</h2>
+        <p className="max-w-prose text-sm text-gray-600 mb-4">
           Fetches the current year's PGA Tour schedule from ESPN and upserts any new or updated
           tournaments into the database, then clears and re-fetches all round data for every
           in-progress and completed event. Use this to pick up newly announced tournaments,
@@ -306,16 +256,16 @@ export function PlatformAdmin() {
             })
           }
           disabled={syncStatus === "running"}
-          className="bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-semibold px-5 py-2 rounded-lg text-sm transition-colors"
+          className={BUTTON_DANGER}
         >
-          {syncStatus === "running" ? "Syncing…" : "⟳ Sync Schedule + Force Overwrite All"}
+          {syncStatus === "running" ? "Syncing…" : "Sync Schedule + Force Overwrite All"}
         </button>
 
         {syncResult && (
           <pre
             className={`mt-4 text-xs rounded-lg p-4 overflow-auto max-h-64 ${
               syncStatus === "error"
-                ? "bg-red-50 text-red-700 border border-red-200"
+                ? "bg-gray-50 text-red-700 border border-gray-200"
                 : "bg-gray-50 text-gray-700 border border-gray-200"
             }`}
           >
@@ -326,19 +276,19 @@ export function PlatformAdmin() {
 
       {/* Per-tournament sync */}
       <section>
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-1">
-          <h2 className="text-lg font-semibold text-gray-800">Tournament Sync</h2>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
+          <h2 className={SECTION_TITLE}>Tournament Sync</h2>
           <div className="flex items-center gap-2">
             {bulkSyncStatus === "running" && (
-              <span className="text-xs text-gray-500">
+              <span className="text-sm text-gray-600 tabular-nums">
                 {bulkSyncProgress.done}/{bulkSyncProgress.total}
               </span>
             )}
             {bulkSyncStatus === "done" && (
-              <span className="text-xs text-green-600 font-medium">All done ✓</span>
+              <span className="text-sm text-green-800 font-medium">All done</span>
             )}
             {bulkSyncStatus === "error" && (
-              <span className="text-xs text-red-500 font-medium">Some failed ✗</span>
+              <span className="text-sm text-red-700 font-medium">Some failed</span>
             )}
             <button
               title="Force sync all tournaments (clear & re-fetch all data)"
@@ -351,34 +301,32 @@ export function PlatformAdmin() {
                   onConfirm: handleBulkSync,
                 })
               }
-              className="bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-semibold px-4 py-1.5 rounded-lg text-xs transition-colors"
+              className={BUTTON_DANGER}
             >
-              {bulkSyncStatus === "running" ? "Syncing…" : "⟳ Force Sync All"}
+              {bulkSyncStatus === "running" ? "Syncing…" : "Force Sync All"}
             </button>
           </div>
         </div>
-        <p className="text-sm text-gray-500 mb-4">
+        <p className="max-w-prose text-sm text-gray-600 mb-4">
           Force-sync individual tournaments — clears all cached round data and re-fetches everything from ESPN.
         </p>
 
         {tournamentsLoading ? (
           <TournamentListSkeleton />
         ) : sortedTournaments.length === 0 ? (
-          <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-400">
-            No tournaments found. Run a full sync first.
-          </div>
+          <p className={`${CARD} text-sm text-gray-600`}>No tournaments found. Run a full sync first.</p>
         ) : (
-          <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-x-auto">
-            <table className="w-full text-sm min-w-[600px]">
-              <thead>
-                <tr className="border-b border-gray-100 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                  <th className="text-left px-5 py-3">Tournament</th>
-                  <th className="text-left px-5 py-3 hidden sm:table-cell">Dates</th>
-                  <th className="text-left px-5 py-3">Status</th>
-                  <th className="text-right px-5 py-3">Actions</th>
+          <div className="bg-white border border-gray-200 rounded-xl overflow-x-auto">
+            <table className={TABLE}>
+              <thead className={TABLE_HEAD}>
+                <tr>
+                  <th className="text-left">Tournament</th>
+                  <th className="text-left hidden sm:table-cell">Dates</th>
+                  <th className="text-left">Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-gray-200">
                 {sortedTournaments.map((t) => {
                   const state = syncState[t.pga_tour_id] ?? "idle";
                   const isSyncing = state === "syncing";
@@ -386,46 +334,32 @@ export function PlatformAdmin() {
                   return (
                     <tr key={t.id} className="hover:bg-gray-50 transition-colors">
                       {/* Name */}
-                      <td className="px-5 py-3 font-medium text-gray-900 max-w-[200px] truncate">
+                      <td className="py-3.5 font-medium text-gray-900">
                         {t.name}
                       </td>
 
                       {/* Dates — hidden on mobile */}
-                      <td className="px-5 py-3 text-gray-500 text-xs hidden sm:table-cell whitespace-nowrap">
+                      <td className="py-3.5 text-gray-600 hidden sm:table-cell whitespace-nowrap">
                         {t.start_date} – {t.end_date}
                       </td>
 
-                      {/* Status badge */}
-                      <td className="px-5 py-3">
-                        {t.status === "completed" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                            Completed
-                          </span>
-                        )}
-                        {t.status === "in_progress" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                            In Progress
-                          </span>
-                        )}
-                        {t.status === "scheduled" && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                            Scheduled
-                          </span>
-                        )}
+                      {/* Status */}
+                      <td className={`py-3.5 ${t.status === "in_progress" ? "font-semibold text-green-800" : "text-gray-600"}`}>
+                        {{ completed: "Completed", in_progress: "In Progress", scheduled: "Scheduled" }[t.status]}
                       </td>
 
                       {/* Sync action buttons */}
-                      <td className="px-5 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      <td className="py-3.5 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           {/* Result indicator */}
                           {state === "done" && (
-                            <span className="text-xs text-green-600 font-medium">&#10003;</span>
+                            <span className="text-sm text-green-800 font-medium">Done</span>
                           )}
                           {state === "error" && (
-                            <span className="text-xs text-red-500 font-medium">&#10007;</span>
+                            <span className="text-sm text-red-700 font-medium">Failed</span>
                           )}
                           {state === "syncing" && (
-                            <span className="text-xs text-gray-400">Syncing…</span>
+                            <span className="text-sm text-gray-600">Syncing…</span>
                           )}
 
                           {/* Force sync button */}
@@ -440,9 +374,9 @@ export function PlatformAdmin() {
                                 onConfirm: () => handleSync(t.pga_tour_id),
                               })
                             }
-                            className="bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors"
+                            className={BUTTON_SECONDARY}
                           >
-                            ⟳ Sync
+                            Sync
                           </button>
                         </div>
                       </td>
@@ -517,21 +451,22 @@ export function PlatformAdmin() {
       </section>
 
       {/* ── Import Picks Section ──────────────────────────────────── */}
-      <section className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4">
-        <h2 className="text-lg font-semibold text-gray-800">Import Picks</h2>
-        <p className="text-sm text-gray-500">
-          Upload a CSV file with <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">email,golfer_name</code> columns.
-          Use <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">No Pick</code> for members who didn&apos;t pick.
+      <section className={`${CARD} space-y-4`}>
+        <h2 className={SECTION_TITLE}>Import Picks</h2>
+        <p className="max-w-prose text-sm text-gray-600">
+          Upload a CSV file with <code className={CODE}>email,golfer_name</code> columns.
+          Use <code className={CODE}>No Pick</code> for members who didn&apos;t pick.
           Completed tournaments are auto-scored after import.
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">League</label>
+            <label htmlFor="picksLeague" className={LABEL}>League</label>
             <select
+              id="picksLeague"
               value={picksLeagueId}
               onChange={(e) => { setPicksLeagueId(e.target.value); setPicksTournamentId(""); }}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              className={INPUT}
             >
               <option value="">Select a league</option>
               {myLeagues?.map((l) => (
@@ -540,12 +475,13 @@ export function PlatformAdmin() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Tournament</label>
+            <label htmlFor="picksTournament" className={LABEL}>Tournament</label>
             <select
+              id="picksTournament"
               value={picksTournamentId}
               onChange={(e) => setPicksTournamentId(e.target.value)}
               disabled={!picksLeagueId}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50"
+              className={`${INPUT} disabled:opacity-50`}
             >
               <option value="">Select a tournament</option>
               {leagueTournaments.map((t) => (
@@ -556,12 +492,13 @@ export function PlatformAdmin() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">CSV File</label>
+            <label htmlFor="picksFile" className={LABEL}>CSV File</label>
             <input
+              id="picksFile"
               type="file"
               accept=".csv"
               onChange={(e) => setImportPicksFile(e.target.files?.[0] ?? null)}
-              className="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100"
+              className={`w-full min-h-11 text-sm text-gray-600 file:mr-4 file:min-h-11 file:px-4 file:rounded-lg file:border file:border-solid file:border-gray-300 file:text-sm file:font-medium file:bg-white file:text-gray-800 rounded-lg ${FOCUS}`}
             />
           </div>
         </div>
@@ -582,13 +519,13 @@ export function PlatformAdmin() {
               setImportPicksResult(typeof detail === "string" ? detail : JSON.stringify(detail, null, 2));
             }
           }}
-          className="bg-green-800 hover:bg-green-700 disabled:opacity-40 text-white font-semibold px-5 py-2.5 rounded-xl text-sm transition-colors"
+          className={BUTTON}
         >
           {importPicksStatus === "running" ? <Spinner /> : "Import Picks"}
         </button>
 
         {importPicksResult && (
-          <pre className={`text-xs p-4 rounded-xl overflow-x-auto ${importPicksStatus === "error" ? "bg-red-50 text-red-700" : "bg-gray-50 text-gray-700"}`}>
+          <pre className={`text-xs p-4 rounded-lg overflow-x-auto ${importPicksStatus === "error" ? "bg-gray-50 text-red-700" : "bg-gray-50 text-gray-700"}`}>
             {importPicksResult}
           </pre>
         )}
@@ -596,23 +533,27 @@ export function PlatformAdmin() {
 
       {/* Confirmation modal */}
       {confirmAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm mx-4 p-6 space-y-4">
-            <h3 className="text-base font-semibold text-gray-900">{confirmAction.label}</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-title"
+          onKeyDown={(e) => { if (e.key === "Escape") setConfirmAction(null); }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        >
+          <div className="bg-white rounded-xl shadow-lg w-full max-w-sm p-5 sm:p-6 space-y-4">
+            <h2 id="confirm-title" className={SECTION_TITLE}>{confirmAction.label}</h2>
             <p className="text-sm text-gray-600">{confirmAction.description}</p>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setConfirmAction(null)}
-                className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors"
-              >
+            <div className="flex justify-end gap-3">
+              <button type="button" autoFocus onClick={() => setConfirmAction(null)} className={BUTTON_SECONDARY}>
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => {
                   confirmAction.onConfirm();
                   setConfirmAction(null);
                 }}
-                className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-500 transition-colors"
+                className={`inline-flex items-center justify-center min-h-11 px-5 bg-red-700 hover:bg-red-800 text-white text-sm font-semibold rounded-lg transition-colors ${FOCUS}`}
               >
                 Confirm
               </button>

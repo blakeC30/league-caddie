@@ -9,6 +9,8 @@ pick status, pick window logic, and playoff context.
 import uuid
 from datetime import date, timedelta
 
+import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -20,15 +22,19 @@ from app.models import (
     LeagueTournament,
     Pick,
     PlayoffConfig,
+    PlayoffDraftPreference,
+    PlayoffPick,
     PlayoffPod,
     PlayoffPodMember,
     PlayoffRound,
     Season,
     Tournament,
     TournamentEntry,
+    TournamentEntryRound,
     TournamentStatus,
     User,
 )
+from app.schemas.user import LeagueSummaryPick
 from app.services.auth import hash_password
 
 # ---------------------------------------------------------------------------
@@ -256,6 +262,7 @@ class TestLeagueSummaries:
         data = resp.json()
         assert data[0]["my_pick"] is not None
         assert data[0]["my_pick"]["golfer_name"] == "Rory McIlroy"
+        assert data[0]["my_pick"]["golfer_pga_tour_id"] == golfer.pga_tour_id
 
     def test_member_sees_manager_false(self, client, db):
         """A regular member should see is_manager=False."""
@@ -464,3 +471,358 @@ class TestLeagueSummaries:
         assert data[0]["pick_window_open"] is False
         # The preceding tournament name should be populated
         assert data[0]["preceding_tournament_name"] is not None
+
+    def test_golfer_pga_tour_id_defaults_to_null(self):
+        assert LeagueSummaryPick(golfer_name="X", is_locked=False).golfer_pga_tour_id is None
+
+    def test_penalty_and_champion_are_per_league(self, client, auth_headers, db):
+        """Each league reports its own penalty (negative) and its own champion."""
+        user = db.query(User).filter_by(email="test@example.com").first()
+        winner = _make_user(db, "champ@example.com", "Champ")
+        finished, finished_season = _make_league(db, user, "Finished")
+        semis_only, semis_season = _make_league(db, user, "Semis Only")
+        _make_league(db, user, "No Playoff")
+        finished.no_pick_penalty = -75_000
+        semis_only.no_pick_penalty = 0
+
+        def add_bracket(league, season, final_status):
+            config = PlayoffConfig(
+                league_id=league.id, season_id=season.id, playoff_size=4, status="active"
+            )
+            db.add(config)
+            db.flush()
+            rounds = [
+                PlayoffRound(playoff_config_id=config.id, round_number=1, status="completed"),
+                PlayoffRound(playoff_config_id=config.id, round_number=2, status=final_status),
+            ]
+            db.add_all(rounds)
+            db.flush()
+            # Round 1 winners must never be reported as the champion.
+            db.add_all(
+                [
+                    PlayoffPod(
+                        playoff_round_id=rounds[0].id, bracket_position=1, winner_user_id=user.id
+                    ),
+                    PlayoffPod(
+                        playoff_round_id=rounds[0].id, bracket_position=2, winner_user_id=winner.id
+                    ),
+                    PlayoffPod(
+                        playoff_round_id=rounds[1].id, bracket_position=1, winner_user_id=winner.id
+                    ),
+                ]
+            )
+
+        add_bracket(finished, finished_season, "completed")
+        # A manager override sets the winner while the final is still "locked".
+        add_bracket(semis_only, semis_season, "locked")
+        db.commit()
+
+        resp = client.get("/api/v1/users/me/league-summaries", headers=auth_headers)
+        by_name = {row["league_name"]: row for row in resp.json()}
+        assert by_name["Finished"]["playoff_champion_name"] == "Champ"
+        assert by_name["Semis Only"]["playoff_champion_name"] is None
+        assert by_name["No Playoff"]["playoff_champion_name"] is None
+        assert by_name["Finished"]["no_pick_penalty"] == -75_000
+        assert by_name["Semis Only"]["no_pick_penalty"] == 0
+
+
+class TestPlayoffCardFields:
+    URL = "/api/v1/users/me/league-summaries"
+
+    def _bracket(self, db, others, *, rounds=1, active=1, seat_user=True):
+        """League in a playoff week. Returns (league, user, others, round, pod, tournament)."""
+        user = db.query(User).filter_by(email="test@example.com").first()
+        league, season = _make_league(db, user, f"League {uuid.uuid4().hex[:4]}")
+        players = [_make_user(db, f"{uuid.uuid4().hex[:8]}@example.com", name) for name in others]
+        for player in players:
+            db.add(
+                LeagueMember(
+                    league_id=league.id,
+                    user_id=player.id,
+                    role=LeagueMemberRole.MEMBER.value,
+                    status=LeagueMemberStatus.APPROVED.value,
+                )
+            )
+        t = Tournament(
+            pga_tour_id=f"R{uuid.uuid4().hex[:6]}",
+            name="Playoff Open",
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=3),
+            status=TournamentStatus.IN_PROGRESS.value,
+        )
+        config = PlayoffConfig(
+            league_id=league.id, season_id=season.id, playoff_size=2**rounds, status="active"
+        )
+        db.add_all([t, config])
+        db.flush()
+        db.add(LeagueTournament(league_id=league.id, tournament_id=t.id))
+        for n in range(1, rounds + 1):
+            pr = PlayoffRound(
+                playoff_config_id=config.id,
+                round_number=n,
+                tournament_id=t.id if n == active else None,
+                status="completed" if n < active else "drafting" if n == active else "pending",
+            )
+            db.add(pr)
+            if n == active:
+                active_round = pr
+        db.flush()
+        pod = PlayoffPod(playoff_round_id=active_round.id, bracket_position=1, status="drafting")
+        db.add(pod)
+        db.flush()
+        seated = ([user] if seat_user else []) + players
+        for seed, player in enumerate(seated, start=1):
+            db.add(
+                PlayoffPodMember(pod_id=pod.id, user_id=player.id, seed=seed, draft_position=seed)
+            )
+        db.commit()
+        return league, user, players, active_round, pod, t
+
+    def _member(self, db, pod, user):
+        return db.query(PlayoffPodMember).filter_by(pod_id=pod.id, user_id=user.id).one()
+
+    @pytest.mark.parametrize(
+        "rounds,active,name",
+        [
+            (1, 1, "Final"),
+            (4, 4, "Final"),
+            (4, 3, "Semifinal"),
+            (4, 2, "Quarterfinal"),
+            (4, 1, "Round 1"),
+        ],
+    )
+    def test_round_name(self, client, auth_headers, db, rounds, active, name):
+        self._bracket(db, ["Opp"], rounds=rounds, active=active)
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_round_name"] == name
+        assert row["playoff_result"] is None
+
+    def test_pod_of_four_leaves_out_departed_member(self, client, auth_headers, db):
+        league, _, players, _, _, _ = self._bracket(db, ["A", "B", "C"], rounds=4)
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_opponents"] == ["A", "B", "C"]
+
+        resp = client.delete(
+            f"/api/v1/leagues/{league.id}/members/{players[1].id}", headers=auth_headers
+        )
+        assert resp.status_code == 204
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_opponents"] == ["A", "C"]
+
+        # Rejoining the league does not give the vacated slot back.
+        db.add(
+            LeagueMember(
+                league_id=league.id,
+                user_id=players[1].id,
+                role=LeagueMemberRole.MEMBER.value,
+                status=LeagueMemberStatus.APPROVED.value,
+            )
+        )
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_opponents"] == ["A", "C"]
+
+    def test_only_own_picks_and_rankings_count(self, client, auth_headers, db):
+        _, user, players, _, pod, t = self._bracket(db, ["Opp"])
+        mine = Golfer(pga_tour_id="G-mine", name="My Golfer")
+        theirs = Golfer(pga_tour_id="G-theirs", name="Their Golfer")
+        db.add_all([mine, theirs])
+        db.flush()
+        me, opp = self._member(db, pod, user), self._member(db, pod, players[0])
+        db.add(
+            PlayoffDraftPreference(pod_id=pod.id, pod_member_id=opp.id, golfer_id=theirs.id, rank=1)
+        )
+        for slot, (member, golfer) in enumerate([(me, mine), (opp, theirs)], start=1):
+            db.add(
+                PlayoffPick(
+                    pod_id=pod.id,
+                    pod_member_id=member.id,
+                    golfer_id=golfer.id,
+                    tournament_id=t.id,
+                    draft_slot=slot,
+                )
+            )
+        db.commit()
+
+        resp = client.get(self.URL, headers=auth_headers)
+        row = resp.json()[0]
+        assert row["playoff_rankings_saved"] is False
+        assert row["my_playoff_picks"] == [
+            {"golfer_name": "My Golfer", "golfer_pga_tour_id": "G-mine", "partner_name": None}
+        ]
+        assert "Their Golfer" not in resp.text
+
+        db.add(
+            PlayoffDraftPreference(pod_id=pod.id, pod_member_id=me.id, golfer_id=mine.id, rank=1)
+        )
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_rankings_saved"] is True
+
+    def test_member_not_in_playoffs(self, client, auth_headers, db):
+        _, _, players, active_round, pod, _ = self._bracket(db, ["A", "B"], seat_user=False)
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["is_in_playoffs"] is False
+        assert row["playoff_round_name"] == "Final"
+        assert row["playoff_opponents"] == []
+        assert row["playoff_rankings_saved"] is False
+
+        active_round.status = "completed"
+        pod.winner_user_id = players[0].id
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_champion_name"] == "A"
+        assert row["playoff_result"] is None
+
+    @pytest.mark.parametrize("user_wins", [True, False])
+    def test_result_waits_for_final_and_matches_by_id(self, client, auth_headers, db, user_wins):
+        # The opponent shares the user's display name, so a name match would be wrong.
+        _, user, players, active_round, pod, t = self._bracket(db, ["Test User"])
+        winner, loser = (user, players[0]) if user_wins else (players[0], user)
+        # Manager override: winner set and loser eliminated while still "locked".
+        active_round.status = "locked"
+        pod.winner_user_id = winner.id
+        self._member(db, pod, loser).is_eliminated = True
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["playoff_result"] is None
+        assert row["playoff_champion_name"] is None
+        assert row["playoff_opponents"] == ["Test User"]
+
+        # Tournament over, but the round is not scored and advanced yet.
+        t.status = TournamentStatus.COMPLETED.value
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["results_pending"] is True
+        assert row["playoff_result"] is None
+
+        active_round.status = "completed"
+        db.commit()
+        row = client.get(self.URL, headers=auth_headers).json()[0]
+        assert row["results_pending"] is False
+        assert row["playoff_result"] == ("champion" if user_wins else "runner_up")
+        assert row["playoff_round_name"] is None
+        assert row["playoff_opponents"] == []
+
+    def test_query_count_does_not_grow_with_pod_size(self, client, auth_headers, db):
+        def count_queries() -> int:
+            statements = []
+
+            def record(conn, cursor, statement, *args):
+                statements.append(statement)
+
+            engine = db.get_bind()
+            event.listen(engine, "before_cursor_execute", record)
+            try:
+                assert client.get(self.URL, headers=auth_headers).status_code == 200
+            finally:
+                event.remove(engine, "before_cursor_execute", record)
+            return len(statements)
+
+        league, _, _, _, pod, _ = self._bracket(db, ["A"], rounds=4)
+        # A scored tournament, so standings commit their cache during the request.
+        past = Tournament(
+            pga_tour_id="R-past",
+            name="Past Open",
+            start_date=date(date.today().year, 1, 1),
+            end_date=date(date.today().year, 1, 4),
+            status=TournamentStatus.COMPLETED.value,
+        )
+        db.add(past)
+        db.flush()
+        db.add(LeagueTournament(league_id=league.id, tournament_id=past.id))
+        db.commit()
+        season = db.query(Season).filter_by(league_id=league.id).one()
+        small = count_queries()
+        db.refresh(season)
+        assert season.standings_cache is not None
+
+        for seed in (3, 4):
+            player = _make_user(db, f"extra{seed}@example.com", f"Extra {seed}")
+            db.add(
+                LeagueMember(
+                    league_id=league.id,
+                    user_id=player.id,
+                    role=LeagueMemberRole.MEMBER.value,
+                    status=LeagueMemberStatus.APPROVED.value,
+                )
+            )
+            db.add(
+                PlayoffPodMember(pod_id=pod.id, user_id=player.id, seed=seed, draft_position=seed)
+            )
+        season.standings_cache = None
+        season.standings_cached_at = None
+        db.commit()
+        assert count_queries() == small
+
+
+class TestPendingAndHasPlayoffs:
+    URL = "/api/v1/users/me/league-summaries"
+
+    def _rows(self, client, auth_headers):
+        rows = client.get(self.URL, headers=auth_headers).json()
+        return {row["league_name"]: row for row in rows}
+
+    def test_has_playoffs(self, client, auth_headers, db):
+        user = db.query(User).filter_by(email="test@example.com").first()
+        for name, enabled, size in [("On", True, 4), ("Off", False, 4), ("Zero", True, 0)]:
+            league, season = _make_league(db, user, name)
+            db.add(
+                PlayoffConfig(
+                    league_id=league.id, season_id=season.id, is_enabled=enabled, playoff_size=size
+                )
+            )
+        _make_league(db, user, "None")
+        db.commit()
+        rows = self._rows(client, auth_headers)
+        assert {name: row["has_playoffs"] for name, row in rows.items()} == {
+            "On": True,
+            "Off": False,
+            "Zero": False,
+            "None": False,
+        }
+
+    def test_results_pending_per_league(self, client, auth_headers, db):
+        """Pending while earnings are missing, then while a pick is unscored."""
+        user = db.query(User).filter_by(email="test@example.com").first()
+        league, season = _make_league(db, user, "Waiting")
+        # Shares the tournament but has no pick in it.
+        shared, _ = _make_league(db, user, "Shared")
+        _make_league(db, user, "Unrelated")
+        today = date.today()
+        t = Tournament(
+            pga_tour_id="R-pending",
+            name="Just Finished",
+            start_date=today - timedelta(days=3),
+            end_date=today,
+            status=TournamentStatus.COMPLETED.value,
+        )
+        golfer = Golfer(pga_tour_id="G-pending", name="Leader")
+        db.add_all([t, golfer])
+        db.flush()
+        entry = TournamentEntry(tournament_id=t.id, golfer_id=golfer.id, earnings_usd=None)
+        pick = Pick(
+            league_id=league.id,
+            season_id=season.id,
+            user_id=user.id,
+            tournament_id=t.id,
+            golfer_id=golfer.id,
+        )
+        db.add_all([entry, pick])
+        for lg in (league, shared):
+            db.add(LeagueTournament(league_id=lg.id, tournament_id=t.id))
+        db.flush()
+        db.add(TournamentEntryRound(tournament_entry_id=entry.id, round_number=1))
+        db.commit()
+
+        def pending():
+            rows = self._rows(client, auth_headers)
+            return {name: row["results_pending"] for name, row in rows.items()}
+
+        assert pending() == {"Waiting": True, "Shared": True, "Unrelated": False}
+        entry.earnings_usd = 100
+        db.commit()
+        assert pending() == {"Waiting": True, "Shared": False, "Unrelated": False}
+        pick.points_earned = 100
+        db.commit()
+        assert pending() == {"Waiting": False, "Shared": False, "Unrelated": False}

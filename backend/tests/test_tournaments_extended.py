@@ -196,6 +196,8 @@ class TestLeaderboardPlayoffTieBreaking:
         # Neither should be marked as tied after the playoff resolves the tie.
         assert winner_data["is_tied"] is False
         assert loser_data["is_tied"] is False
+        # The winner is listed first, even though "Playoff Loser" sorts first by name.
+        assert [e["golfer_name"] for e in entries] == ["Playoff Winner", "Playoff Loser"]
 
     def test_no_playoff_keeps_tied_positions(self, client, db):
         """Two golfers tied in regulation with NO playoff round keep the same
